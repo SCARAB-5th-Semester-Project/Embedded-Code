@@ -5,6 +5,8 @@
 
 namespace drive {
 
+namespace cto = drive::config::timeouts;
+
 DriveStatus ControlState::getDriveStatus() const {
     return driveStatus;
 }
@@ -22,8 +24,9 @@ DriveStatus ControlState::motorCurrentCheck(float currentA) {
     } else {
         newStatus.health = DriveHealth::NORMAL;
     }    
-    
-    lastChecks.lastMotorCurrentCheck = now();
+    constexpr auto idx = cto::toIndex(cto::TimeoutId::MotorCurrent);
+    lastChecks[idx] = now();
+
     updateDriveStatus(newStatus);
     return driveStatus;
 }
@@ -37,7 +40,8 @@ DriveStatus ControlState::motorDerailCheck(float speedRpm, float currentA) {
         newStatus.health = DriveHealth::NORMAL;
     }
     
-    lastChecks.lastMotorDerailCheck = now();
+    constexpr auto idx = cto::toIndex(cto::TimeoutId::MotorDerail);
+    lastChecks[idx] = now();
     updateDriveStatus(newStatus);
     return driveStatus;
 }
@@ -55,7 +59,8 @@ DriveStatus ControlState::motorTemperatureCheck(float temperatureC) {
         newStatus.health = DriveHealth::NORMAL;
     }
     
-    lastChecks.lastMotorTemperatureCheck = now();
+    constexpr auto idx = cto::toIndex(cto::TimeoutId::MotorTemp);
+    lastChecks[idx] = now();    
     updateDriveStatus(newStatus);
     return driveStatus;
 
@@ -71,7 +76,8 @@ DriveStatus ControlState::motorStuckCheck(float speedRpm, float currentA) {
         newStatus.health = DriveHealth::NORMAL;
     }
     
-    lastChecks.lastMotorStuckCheck = now();
+    constexpr auto idx = cto::toIndex(cto::TimeoutId::MotorStuck);
+    lastChecks[idx] = now();
     updateDriveStatus(newStatus);
     return driveStatus;
 
@@ -88,7 +94,8 @@ DriveStatus ControlState::gyroSlopeCheck(float slopeD) {
         newStatus.health = DriveHealth::NORMAL;
     }
     
-    lastChecks.lastGyroSlopeCheck = now();
+    constexpr auto idx = cto::toIndex(cto::TimeoutId::GyroSlope);
+    lastChecks[idx] = now();
     updateDriveStatus(newStatus);
     return driveStatus;
 }
@@ -102,7 +109,8 @@ DriveStatus ControlState::canBusCheck(bool canBusError) {
         newStatus.health = DriveHealth::NORMAL;
     }
     
-    lastChecks.lastCanBusCheck = now();
+    constexpr auto idx = cto::toIndex(cto::TimeoutId::CanBus);
+    lastChecks[idx] = now();
     updateDriveStatus(newStatus);
     return driveStatus;
 }
@@ -112,6 +120,35 @@ void ControlState::updateDriveStatus(const DriveStatus& newStatus) {
     if (newStatus.health > driveStatus.health) {
         driveStatus = newStatus;
     }
+
+    for (std::size_t i = 0; i < cto::toIndex(cto::TimeoutId::Count); ++i) {
+        const auto id = static_cast<config::timeouts::TimeoutId>(i);
+        const auto timeoutBit = static_cast<uint32_t>(timeoutFault(id));
+
+        if (now() > lastChecks[i] + config::timeouts::timeout(id))
+        {
+            driveStatus.driveFaults |= timeoutBit;
+        }
+        else
+        {
+            driveStatus.driveFaults &= ~timeoutBit; // do we want a clear if the check comes after timeout? TODO
+        }
+    }
+    
+    
+}
+
+
+inline bool ControlState::timedOut(cto::TimeoutId id) const
+{
+    return now() > lastChecks[cto::toIndex(id)] + config::timeouts::timeout(id);
+}
+
+constexpr DriveFault ControlState::timeoutFault(cto::TimeoutId id){
+    
+    return static_cast<DriveFault>(
+        1u << (cto::toIndex(id) + 6)
+    ); // This will require tests so that these actually match - TODO
 }
 
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <chrono>
+#include <utility>
 
 namespace drive::config {
 
@@ -23,5 +25,40 @@ namespace drive::config {
 
     }
 
+    namespace timeouts {
+        using namespace std::chrono_literals;
+        using Clock = std::chrono::system_clock;  // system_clock VS steady_clock vs high_resolution_clock: TODO
+        using TimePoint = Clock::time_point;
+        enum class TimeoutId {
+            MotorCurrent,
+            MotorDerail,
+            MotorTemp,
+            MotorStuck,
+            GyroSlope,
+            CanBus,
+
+            Count // to use it for enumerating this enum XD - makes sense, trust
+        };
+        constexpr std::size_t toIndex(TimeoutId id)
+        {
+            return static_cast<std::size_t>(id);
+        }
+        // TODO configure actual timeout numbers
+        constexpr Clock::duration timeout(TimeoutId id)
+        {
+            using namespace std::chrono_literals;
+
+            switch (id) {
+                case TimeoutId::MotorCurrent: return 1000ms;
+                case TimeoutId::MotorDerail: return 1000ns;
+                case TimeoutId::MotorTemp: return 1000ms;
+                case TimeoutId::MotorStuck: return 1000ms;
+                case TimeoutId::GyroSlope: return 1000ms;
+                case TimeoutId::CanBus: return 1000ms;
+            }
+            std::unreachable();
+        }
+
+    }
 
 }
