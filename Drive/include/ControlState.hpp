@@ -2,16 +2,17 @@
 
 #include <cstdint>
 #include <chrono>
+#include <mutex>
 
 #include "config.hpp"
 
 namespace drive {
 
 enum class DriveHealth {
-    NORMAL, // All systems are functioning within normal parameters
-    LIMITED, // Some systems are functioning but with limitations (e.g., reduced speed or power)
-    ERROR, // One or more systems are malfunctioning and require immediate attention
-    CRITICAL // One or more systems are in a critical state and the robot should not operate
+    NORMAL = 0, // All systems are functioning within normal parameters
+    LIMITED = 1, // Some systems are functioning but with limitations (e.g., reduced speed or power)
+    ERROR = 2, // One or more systems are malfunctioning and require immediate attention
+    CRITICAL = 3// One or more systems are in a critical state and the robot should not operate
 };
 
 enum class DriveFault : uint32_t {
@@ -35,11 +36,11 @@ enum class DriveFault : uint32_t {
 
 };
 
-
+[[nodiscard]]  
 struct DriveStatus {
     DriveHealth health; // Overall health status of the drive system
-    float limit;
-    uint32_t driveFaults;
+    float limit = 1.0f;
+    uint32_t driveFaults = 0;
 };
 
 
@@ -55,14 +56,14 @@ class ControlState {
         DriveStatus getDriveStatus() const;
 
 
-        [[nodiscard]] DriveStatus motorCurrentCheck(float currentA);
-        [[nodiscard]] DriveStatus motorDerailCheck(float speedRpm, float currentA);
-        [[nodiscard]] DriveStatus motorTemperatureCheck(float temperatureC);
-        [[nodiscard]] DriveStatus motorStuckCheck(float speedRpm, float currentA);
+        DriveStatus motorCurrentCheck(float currentA);
+        DriveStatus motorDerailCheck(float speedRpm, float currentA);
+        DriveStatus motorTemperatureCheck(float temperatureC);
+        DriveStatus motorStuckCheck(float speedRpm, float currentA);
 
-        [[nodiscard]] DriveStatus gyroSlopeCheck(float slopeD);
+        DriveStatus gyroSlopeCheck(float slopeD);
         
-        [[nodiscard]] DriveStatus canBusCheck(bool canBusError); // TODO: THIS CAN'T BE BOOL FFS
+        DriveStatus canBusCheck(bool canBusError); // TODO: THIS CAN'T BE BOOL FFS
 
 
 
@@ -75,6 +76,8 @@ class ControlState {
         void updateDriveStatus(const DriveStatus& newStatus); // Updates the overall drive status based on the new status from a check
         [[nodiscard]] inline bool timedOut(config::timeouts::TimeoutId id) const;
         [[nodiscard]] constexpr DriveFault timeoutFault(config::timeouts::TimeoutId id);
+
+        mutable std::mutex mutex_;
 
 
 

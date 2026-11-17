@@ -11,7 +11,9 @@ static constexpr const char* TAG = "main";
 
 extern "C" void app_main() {
     using namespace drive::physical;
-    auto bus = I2CBus::create(GPIO_NUM_21, GPIO_NUM_20);
+    auto bus = I2CBus::create(GPIO_NUM_16, GPIO_NUM_17);
+    
+
     if (!bus) {
         ESP_LOGE(TAG, "Bus init failed: %s", esp_err_to_name(bus.error()));
         return;

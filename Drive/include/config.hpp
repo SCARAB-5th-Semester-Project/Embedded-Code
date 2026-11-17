@@ -37,7 +37,7 @@ namespace drive::config {
             GyroSlope,
             CanBus,
 
-            Count // to use it for enumerating this enum XD - makes sense, trust
+            Count // to use it for enumerating this enum XD - makes sense, trust, also has to be last
         };
         constexpr std::size_t toIndex(TimeoutId id)
         {
@@ -55,6 +55,7 @@ namespace drive::config {
                 case TimeoutId::MotorStuck: return 1000ms;
                 case TimeoutId::GyroSlope: return 1000ms;
                 case TimeoutId::CanBus: return 1000ms;
+                case TimeoutId::Count: std::unreachable();
             }
             std::unreachable();
         }

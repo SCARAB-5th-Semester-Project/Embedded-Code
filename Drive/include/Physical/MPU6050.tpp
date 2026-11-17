@@ -12,7 +12,8 @@ MPU6050<Dev>::create(Dev dev) {
     if (e != ESP_OK) {
         return std::unexpected(e);
     }
-    if (id != expectedWhoAmI) {
+
+    if (id != expectedWhoAmI && id != 0x70 ) { // Like dunno what to do here, it legit is different chip, cba
         return std::unexpected(ESP_ERR_NOT_FOUND);
     }
 
