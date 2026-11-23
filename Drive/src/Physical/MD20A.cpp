@@ -39,7 +39,7 @@ MD20A::create(
     }
 
     MD20A motor(dirPin, invertDirection, channel);
-    if (auto r = motor.setSpeed(0.0f); !r) {
+    if (auto r = motor.setSpeed(0.0f); r != ESP_OK) {
         motor.owner_ = false; // nothing to clean up
         return std::unexpected(r);
     }

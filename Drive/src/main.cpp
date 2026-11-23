@@ -5,40 +5,36 @@
 
 #include "I2CBus.hpp"
 #include "MPU6050.hpp"
-
+#include "MD20A.hpp"
 
 static constexpr const char* TAG = "main";
 
 extern "C" void app_main() {
     using namespace drive::physical;
-    auto bus = I2CBus::create(GPIO_NUM_16, GPIO_NUM_17);
-    
 
-    if (!bus) {
-        ESP_LOGE(TAG, "Bus init failed: %s", esp_err_to_name(bus.error()));
+    // Give USB time to re-enumerate and the monitor time to reconnect
+    vTaskDelay(pdMS_TO_TICKS(3000));
+
+    ESP_LOGI(TAG, "Booted");
+    printf("XD\n");
+    fflush(stdout);
+
+    constexpr gpio_num_t pwm = GPIO_NUM_5;
+    constexpr gpio_num_t dir = GPIO_NUM_4;
+    auto driver = MD20A::create(pwm, dir);
+
+    if (!driver) {
+        ESP_LOGE(TAG, "Motor driver init failed %s", esp_err_to_name(driver.error()));
         return;
     }
 
-    auto dev = bus->addDevice(MPU6050<I2CDevice>::defaultAddress, 400'000);
-    if (!dev) {
-        ESP_LOGE(TAG, "Add device failed: %s", esp_err_to_name(dev.error()));
-        return;
+    for (float f = -1; f <= 1; f += 0.1f) {
+        ESP_LOGI(TAG, "Speed %.1f", f);
+        driver->setSpeed(f);
+        vTaskDelay(pdMS_TO_TICKS(2000));
+        driver->setSpeed(0);
+        vTaskDelay(pdMS_TO_TICKS(2000));
     }
 
-    auto imu = MPU6050<I2CDevice>::create(std::move(*dev));
-    if (!imu) {
-        ESP_LOGE(TAG, "MPU6050 init failed: %s", esp_err_to_name(imu.error()));
-        return;
-    }
-
-    while (true) {
-        if (auto s = imu->read()) {
-            ESP_LOGI(TAG, "accel[g] %.2f %.2f %.2f | gyro[dps] %.1f %.1f %.1f",
-                     s->accel_g.x, s->accel_g.y, s->accel_g.z,
-                     s->gyro_dps.x, s->gyro_dps.y, s->gyro_dps.z);
-        } else {
-            ESP_LOGW(TAG, "Read failed: %s", esp_err_to_name(s.error()));
-        }
-        vTaskDelay(pdMS_TO_TICKS(100));
-    }
+    ESP_LOGI(TAG, "Done");
 }
