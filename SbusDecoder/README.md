@@ -4,35 +4,31 @@ Decodes the SBUS stream that a FrSky RX8R outputs (what a Taranis X9D+ sends it 
 into channels, axes and switches. Written for the SCARAB project, so the receiver can be one
 component among others.
 
-- **Core** (`SbusFrame`, `SbusParser`, `SbusDecoder`): plain C++11, no Arduino calls. Builds and
+- **Core** (`SbusFrame`, `SbusParser`, `SbusDecoder`): plain C++11, no hardware calls. Builds and
   tests on a PC.
-- **`SbusReceiver.h`**: optional Arduino/ESP32 class that reads the SBUS pin on a UART.
+- **`SbusReceiver.h`**: ESP-IDF class that reads the SBUS pin on a UART (only compiled on ESP-IDF).
 
-## Use it from a PlatformIO project
-In that project's `platformio.ini`, point at the folder that contains this library:
-```ini
-lib_extra_dirs = C:\Users\Marcel\Desktop\Embedded-Code
-```
-Then `#include <SbusReceiver.h>` (or the core headers).
+## Use it from an ESP-IDF (PlatformIO) project
+Add `src/` to the include path and compile the three core `.cpp` files with the project
+(the Brain project does this in its `src/CMakeLists.txt`). Then `#include "SbusReceiver.h"`.
 
 ```cpp
-#include <SbusReceiver.h>
-sbus::Receiver rc(Serial1, D2);          // RX8R SBUS wire on D2
+#include "SbusReceiver.h"
 
-void setup() {
-  rc.begin();                            // 100000 baud, 8E2, inverted (ESP32 does it in hardware)
-  rc.decoder.startCalibration(0x0003);   // find where CH1 + CH2 rest (keep sticks untouched)
-}
-void loop() {
-  rc.update();                           // call every loop
-  if (rc.connected()) {
-    float x = rc.decoder.axis(1);        // -1..+1, deadband applied
-    float y = rc.decoder.axis(2);
-    bool  click = rc.decoder.on(3);      // switch with hysteresis
-  }
+auto rc = sbus::Receiver::create(UART_NUM_1, GPIO_NUM_x);  // 100000 baud, 8E2, inverted in hardware
+if (!rc) { /* rc.error() is the esp_err_t */ }
+rc->decoder.startCalibration(0x0003);    // find where CH1 + CH2 rest (keep sticks untouched)
+
+// every few ms, from a task:
+rc->update();                            // never blocks
+if (rc->connected()) {
+  float x = rc->decoder.axis(1);         // -1..+1, deadband applied
+  float y = rc->decoder.axis(2);
+  bool  click = rc->decoder.on(3);       // switch with hysteresis
 }
 ```
-Not on Arduino? Feed bytes yourself: `Parser::feed(byte)` returns true when a frame is ready,
+Full example: `examples/BasicRead/main.cpp`.
+Not on ESP-IDF? Feed bytes yourself: `Parser::feed(byte)` returns true when a frame is ready,
 then `Decoder::push(parser.frame(), nowMs)`. You supply the time.
 
 ## Channel numbering and our radio setup
@@ -77,9 +73,8 @@ The tests use frames captured from the real RX8R, plus random pack/unpack round 
 ## Known limits
 - **Noisy link**: our captures had many frames with corrupted bits (unmapped channels reading
   96, 224, 480, 1792...). With the default `validateMask`, about half of the frames in one capture
-  were rejected. The cause of the noise is not proven (suspects: signal level, ground, no
-  inverter). If you only use CH1..CH3, set `validateMask = 0x0007` to accept more frames, but
+  were rejected. The cause of the noise is not proven (suspects: signal level, ground). If you only use CH1..CH3, set `validateMask = 0x0007` to accept more frames, but
   then corruption in the other channels goes unnoticed.
-- Not tested on hardware yet: `SbusReceiver.h` and the example have not been compiled for the board.
-- ESP32 only: `begin()` uses the ESP32 core's hardware RX inversion. Other chips need an external inverter.
+- Not tested on hardware yet: the ESP-IDF `SbusReceiver.h` compiles, but has not run on the board.
+- ESP32 only: `create()` uses the ESP32 UART's hardware RX inversion. Other chips need an external inverter.
 - No telemetry back to the radio (S.Port).
