@@ -8,7 +8,7 @@
 
 #include <esp_err.h>
 
-#include "RegisterDevice.hpp"
+#include "Concepts.hpp"
 
 namespace drive::physical {
 
@@ -41,6 +41,8 @@ private:
     static constexpr int     tempShift       = 7;    // D6:D0 undefined
 };
 // DATASHEET: https://www.ti.com/lit/ds/snos808p/snos808p.pdf
+
+static_assert(ThermometerDevice<LM75A<I2CDevice>>, "LM75A on I2C bus is not worthy of being called RPMMeterDevice");
 
 } // namespace drive::physical
 

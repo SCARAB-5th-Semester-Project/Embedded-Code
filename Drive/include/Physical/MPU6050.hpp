@@ -9,20 +9,11 @@
 
 #include <esp_err.h>
 
-#include "RegisterDevice.hpp"
+#include "Concepts.hpp"
 
 namespace drive::physical {
 
-struct Vector3 {
-    float x;
-    float y;
-    float z;
-};
 
-struct ImuSample {
-    Vector3 accel_g;   // acceleration in g
-    Vector3 gyro_dps;  // angular rate in degrees/second
-};
 
 // Templated on the register transport so it can run against the real
 // I2CDevice on target and an in-memory fake on the host.
