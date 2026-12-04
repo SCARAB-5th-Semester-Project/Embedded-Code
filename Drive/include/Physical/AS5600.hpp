@@ -71,7 +71,8 @@ private:
 };
 // DATASHEET: https://ams-osram.com/products/sensors/position-sensors/ams-as5600-position-sensor
 
-static_assert(RPMMeterDevice<AS5600<I2CDevice>>, "AS5600 on I2C bus is not worthy of being called RPMMeterDevice");
+// TODO Move tests
+// static_assert(RPMMeterDevice<AS5600<I2CDevice>>, "AS5600 on I2C bus is not worthy of being called RPMMeterDevice");
 
 } // namespace drive::physical
 

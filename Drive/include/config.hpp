@@ -61,5 +61,14 @@ namespace drive::config {
         }
 
     }
+    namespace tasks {
+        using namespace std::chrono_literals;
+        constexpr std::size_t SensorControllerStackSize = 2048; // Stack size for the sensor controller task
+        constexpr std::size_t SensorControllerPriority = 5; // Priority for the sensor controller task
+
+        constexpr auto ThermometerUpdateInterval = 5s;
+        constexpr auto AccelerometerUpdateInterval = 50ms; 
+        constexpr auto RpmMeterUpdateInterval = 10ms;
+    }
 
 }

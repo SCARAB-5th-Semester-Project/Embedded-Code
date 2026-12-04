@@ -9,6 +9,9 @@
 #include "AS5600.hpp"
 #include "config.hpp"
 
+#include "SensorController.hpp"
+
+
 static constexpr const char* TAG = "main";
 
 extern "C" void app_main() {

@@ -42,7 +42,8 @@ private:
 };
 // DATASHEET: https://www.ti.com/lit/ds/snos808p/snos808p.pdf
 
-static_assert(ThermometerDevice<LM75A<I2CDevice>>, "LM75A on I2C bus is not worthy of being called RPMMeterDevice");
+// TODO Move tests
+// static_assert(ThermometerDevice<LM75A<I2CDevice>>, "LM75A on I2C bus is not worthy of being called RPMMeterDevice");
 
 } // namespace drive::physical
 

@@ -13,6 +13,12 @@
 #include "Concepts.hpp"
 #include "RingBuffer.hpp"
 
+
+
+#include "LM75A.hpp"
+#include "MPU6050.hpp"
+#include "AS5600.hpp"
+
 namespace drive::sensors {
 
 enum class CalibrationMode {
@@ -105,6 +111,7 @@ using Accelerometer = Sensor<Dev, ImuSample, N, AccelerometerReader>;
 
 template <RPMMeterDevice Dev, std::size_t N = 32>
 using RpmMeter = Sensor<Dev, float, N, RpmReader>;
+
 
 } // namespace drive::sensors
 
