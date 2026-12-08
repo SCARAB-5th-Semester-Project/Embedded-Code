@@ -12,6 +12,9 @@
 #include "SensorController.hpp"
 
 
+#include "MotorController.hpp"
+
+
 static constexpr const char* TAG = "main";
 
 extern "C" void app_main() {

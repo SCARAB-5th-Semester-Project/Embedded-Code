@@ -66,9 +66,47 @@ namespace drive::config {
         constexpr std::size_t SensorControllerStackSize = 2048; // Stack size for the sensor controller task
         constexpr std::size_t SensorControllerPriority = 5; // Priority for the sensor controller task
 
+        constexpr std::size_t MotorControllerStackSize = 4096; // Stack size for each motor control thread
+        constexpr std::size_t MotorControllerPriority = 6;     // Above the sensor task
+
         constexpr auto ThermometerUpdateInterval = 5s;
-        constexpr auto AccelerometerUpdateInterval = 50ms; 
+        constexpr auto AccelerometerUpdateInterval = 10ms; // was 50ms: sensor fusion integrates this data
         constexpr auto RpmMeterUpdateInterval = 10ms;
+        constexpr auto MotorControlInterval = 10ms;     // match RpmMeterUpdateInterval
+    }
+
+        // Closed-loop motor control defaults (see MotorControllerConfig)
+    namespace motor {
+        // TODO: tune all of these on the real robot
+        constexpr float MAX_RPM = 60.0f;               // RPM at duty 1.0 (feedforward scale)
+        constexpr float KP = 0.002f;                    // duty per RPM of error
+        constexpr float KI = 0.004f;                    // duty per (RPM * s)
+        constexpr float INTEGRAL_LIMIT = 0.3f;          // max duty the integrator may contribute
+        constexpr float MAX_ACCEL_RPM_PER_S = 400.0f;   // easing of the *target*
+        constexpr float MAX_DUTY_SLEW_PER_S = 2.0f;     // 0 -> full takes 0.5 s
+        constexpr float RPM_FILTER_ALPHA = 0.3f;        // 1 = no filtering
+        constexpr float STALL_DUTY = 0.35f;             // fallback stall detection (no current sensor)
+    }
+
+    // IMU + encoder fusion defaults (see MotionEstimatorConfig / MotorControllerConfig)
+    namespace motion {
+        using namespace std::chrono_literals;
+        // TODO: measure all of these on the real robot
+        constexpr float METERS_PER_REV = 0.50f;          // wheel circumference
+        constexpr float GRAVITY_MPS2 = 9.80665f;
+        constexpr float PITCH_FILTER_TAU_S = 0.5f;       // gyro/accel crossover for pitch
+        constexpr float SPEED_FILTER_TAU_S = 0.3f;       // how fast IMU speed is pulled to the encoder
+        constexpr float ACCEL_TRUST_BAND_G = 0.15f;      // ignore accel pitch when |f| differs from 1 g by more
+        constexpr float SLIP_RATIO_LIMIT = 0.25f;
+        constexpr float SLIP_MIN_DIFF_MPS = 0.15f;
+        constexpr float SLIP_MIN_SPEED_MPS = 0.2f;
+        constexpr auto SLIP_DEBOUNCE = 50ms;
+        constexpr auto IMU_MAX_AGE = 100ms;              // older IMU data = IMU lost
+        constexpr float GRAVITY_DUTY_PER_SIN = 0.5f;     // extra duty at sin(pitch) = 1
+        constexpr float GRAVITY_FADE_RPM = 30.0f;        // gravity ff fully on above this |target|
+        constexpr float SLIP_BACKOFF_PER_S = 2.0f;       // traction scale falls this fast while slipping
+        constexpr float SLIP_RECOVER_PER_S = 0.5f;
+        constexpr float SLIP_MIN_SCALE = 0.3f;
     }
 
 }
