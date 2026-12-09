@@ -25,8 +25,8 @@ constexpr gpio_num_t JtagMtms   = GPIO_NUM_42;
 constexpr gpio_num_t BootButton = GPIO_NUM_0;   // strapping pin: read only, never drive it
 
 // ---- RX8R-Pro (through the logic level shifter) ----
-constexpr gpio_num_t SbusRx  = GPIO_NUM_NC;  // TODO pin. UART RX, inverted (done in the UART)
-constexpr gpio_num_t SportTx = GPIO_NUM_NC;  // TODO pin. S.Port telemetry, single wire, inverted
+constexpr gpio_num_t SbusRx  = GPIO_NUM_4;  // prototype wiring, confirm for the PCB. UART RX, inverted (done in the UART)
+constexpr gpio_num_t SportTx = GPIO_NUM_5;  // prototype wiring, confirm for the PCB. S.Port telemetry, single wire, inverted
 
 // ---- CAN (TCAN3414) ----
 constexpr gpio_num_t CanTx       = GPIO_NUM_NC;  // TODO pin
@@ -35,17 +35,18 @@ constexpr gpio_num_t CanStandby  = GPIO_NUM_NC;  // TODO pin. STB has an interna
 constexpr gpio_num_t CanShutdown = GPIO_NUM_NC;  // TODO pin
 
 // ---- microSD (SPI) ----
-constexpr gpio_num_t SdSck  = GPIO_NUM_NC;  // TODO pin
-constexpr gpio_num_t SdMosi = GPIO_NUM_NC;  // TODO pin
-constexpr gpio_num_t SdMiso = GPIO_NUM_NC;  // TODO pin
-constexpr gpio_num_t SdCs   = GPIO_NUM_NC;  // TODO pin
+constexpr gpio_num_t SdSck  = GPIO_NUM_12;  // prototype wiring, confirm for the PCB
+constexpr gpio_num_t SdMosi = GPIO_NUM_11;  // prototype wiring, confirm for the PCB
+constexpr gpio_num_t SdMiso = GPIO_NUM_13;  // prototype wiring, confirm for the PCB
+constexpr gpio_num_t SdCs   = GPIO_NUM_10;  // prototype wiring, confirm for the PCB
+constexpr gpio_num_t SdCd   = GPIO_NUM_14;  // prototype wiring. Card detect, optional
 
 // ---- I2C buses ----
 // The drive board uses SDA_A 17 / SCL_A 18 and SDA_B 15 / SCL_B 16. Likely the same here: confirm.
-constexpr gpio_num_t I2cASda = GPIO_NUM_NC;  // TODO pin
-constexpr gpio_num_t I2cAScl = GPIO_NUM_NC;  // TODO pin
-constexpr gpio_num_t I2cBSda = GPIO_NUM_NC;  // TODO pin
-constexpr gpio_num_t I2cBScl = GPIO_NUM_NC;  // TODO pin
+constexpr gpio_num_t I2cASda = GPIO_NUM_17;  // prototype wiring, confirm for the PCB
+constexpr gpio_num_t I2cAScl = GPIO_NUM_18;  // prototype wiring, confirm for the PCB
+constexpr gpio_num_t I2cBSda = GPIO_NUM_15;  // prototype wiring, confirm for the PCB
+constexpr gpio_num_t I2cBScl = GPIO_NUM_16;  // prototype wiring, confirm for the PCB
 
 // ---- SAM-M10Q GPS (data over I2C bus B) ----
 constexpr gpio_num_t GpsReset     = GPIO_NUM_NC;  // TODO pin. RESET_N, active low, hold low >= 1 ms to reset
@@ -58,8 +59,8 @@ constexpr gpio_num_t GpsTimepulse = GPIO_NUM_NC;  // TODO pin. 1 PPS from the GP
 constexpr gpio_num_t RtcIntSqw = GPIO_NUM_NC;  // TODO pin. INT/SQW, input
 
 // ---- HC-SR04 ultrasonic x2 (5 V parts, Echo goes through the level shifter) ----
-constexpr gpio_num_t UsFrontTrig = GPIO_NUM_NC;  // TODO pin
-constexpr gpio_num_t UsFrontEcho = GPIO_NUM_NC;  // TODO pin
+constexpr gpio_num_t UsFrontTrig = GPIO_NUM_6;  // prototype wiring, confirm for the PCB
+constexpr gpio_num_t UsFrontEcho = GPIO_NUM_7;  // prototype wiring, confirm for the PCB
 constexpr gpio_num_t UsBackTrig  = GPIO_NUM_NC;  // TODO pin
 constexpr gpio_num_t UsBackEcho  = GPIO_NUM_NC;  // TODO pin
 

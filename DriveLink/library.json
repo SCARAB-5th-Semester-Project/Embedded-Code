@@ -1,0 +1,8 @@
+{
+  "name": "DriveLink",
+  "version": "0.1.0",
+  "description": "Brain -> Drive messages for SCARAB: CAN-style frames, track mixing, and the drive-side watchdog. Portable C++17 core plus an ESP-NOW transport for testing without CAN.",
+  "keywords": "can, esp-now, esp32, skid steer, mixer",
+  "frameworks": "*",
+  "platforms": "*"
+}

@@ -131,6 +131,16 @@ bool Sensor::linked() const {
 
 Stats Sensor::stats() const { return Stats{polls_.load(), answered_.load(), undecodable_.load(), badBits_.load()}; }
 
+Diag Sensor::diag() const {
+  Diag d{};
+  for (int i = 0; i < 32; i++) d.idCount[i] = idCount_[i].load(std::memory_order_relaxed);
+  d.lastPollByte = lastPollByte_.load(std::memory_order_relaxed);
+  d.seq = replySeq_.load(std::memory_order_acquire);
+  d.lastReplyLen = lastReplyLen_.load(std::memory_order_relaxed);
+  for (int i = 0; i < kMaxFrameBytes; i++) d.lastReply[i] = lastReply_[i];
+  return d;
+}
+
 // Round robin over the slots that have a value. Nothing to report yet: the empty frame.
 int Sensor::nextFrame(uint8_t *out) {
   for (int i = 0; i < nSlots_; i++) {
@@ -167,6 +177,9 @@ void IRAM_ATTR Sensor::service() {
   bool decoded = false;
   bool marker = false;
   uint32_t bad = 0;
+  uint8_t seenId = 0;
+  uint8_t sent[kMaxFrameBytes];   // copy of the reply, so it can be shown after the critical section
+  int sentLen = 0;
   {
     Critical cs(&mux_);
     if (decodeByte(pin, tMarker, cps) == kPollMarker) {
@@ -185,6 +198,7 @@ void IRAM_ATTR Sensor::service() {
       if (gotId) {
         const uint8_t id = decodeByte(pin, tId, cps);
         decoded = true;
+        seenId = id;
         if (id == pollId_) {
           ours = true;
           const uint32_t pollEnd = tId + halfBitsToCc(2 * 10, cps);  // end of the ID byte's stop bit
@@ -194,6 +208,8 @@ void IRAM_ATTR Sensor::service() {
           esp_rom_gpio_connect_out_signal(pin, SIG_GPIO_OUT_IDX, false, false);
           gpio_set_direction(pin_, GPIO_MODE_INPUT_OUTPUT);
           waitUntil(start - usToCc(2, cps));
+          sentLen = frameLen_;
+          for (int i = 0; i < sentLen; i++) sent[i] = frame_[i];
           bad = sendBits(pin, frame_, frameLen_, start, cps);
           gpio_set_direction(pin_, GPIO_MODE_INPUT);  // let go of the wire
         }
@@ -206,7 +222,12 @@ void IRAM_ATTR Sensor::service() {
     return;
   }
   polls_.fetch_add(1, std::memory_order_relaxed);
+  lastPollByte_.store(seenId, std::memory_order_relaxed);
+  idCount_[seenId & 0x1F].fetch_add(1, std::memory_order_relaxed);   // low 5 bits = physical ID 0..31
   if (ours) {
+    for (int i = 0; i < sentLen; i++) lastReply_[i] = sent[i];
+    lastReplyLen_.store(sentLen, std::memory_order_relaxed);
+    replySeq_.fetch_add(1, std::memory_order_release);
     answered_.fetch_add(1, std::memory_order_relaxed);
     badBits_.fetch_add(bad, std::memory_order_relaxed);
     lastOurPollUs_.store(esp_timer_get_time());

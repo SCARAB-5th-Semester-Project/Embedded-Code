@@ -69,6 +69,9 @@ class Receiver {
       const int n = uart_read_bytes(port_, buf, sizeof buf, 0);
       if (n <= 0) break;
       for (int i = 0; i < n; i++) {
+        tail_[tailPos_] = buf[i];                       // keep the last bytes for the live view
+        tailPos_ = (tailPos_ + 1) % kFrameSize;
+        bytesTotal_++;
         if (parser_.feed(buf[i]) && decoder.push(parser_.frame(), now)) got = true;
       }
       if (n < static_cast<int>(sizeof buf)) break;
@@ -79,6 +82,12 @@ class Receiver {
   bool connected() const { return decoder.connected(nowMs()); }
   const Frame &lastFrame() const { return parser_.frame(); }
   const Parser &parser() const { return parser_; }
+
+  // Raw view for debugging: every byte that arrived on the pin, and the last 25 of them in order.
+  uint32_t bytesReceived() const { return bytesTotal_; }
+  void lastBytes(uint8_t out[kFrameSize]) const {
+    for (size_t i = 0; i < kFrameSize; i++) out[i] = tail_[(tailPos_ + i) % kFrameSize];
+  }
 
   Decoder decoder;
 
@@ -92,6 +101,9 @@ class Receiver {
   uart_port_t port_;
   bool owns_ = true;
   Parser parser_;
+  uint8_t tail_[kFrameSize] = {0};
+  size_t tailPos_ = 0;
+  uint32_t bytesTotal_ = 0;
 };
 
 }  // namespace sbus

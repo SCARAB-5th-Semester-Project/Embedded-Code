@@ -37,9 +37,19 @@ struct Stats {
   uint32_t badWireBits;  // bits where the wire did not show the level we drove (should stay 0)
 };
 
+// What went over the wire, for a live view. Copy taken from another task: a torn copy is possible
+// (it is only for looking at), so check `seq` is the same twice if you care.
+struct Diag {
+  uint32_t idCount[32];             // polls seen per physical ID 0..31 (all IDs, not just ours)
+  uint8_t lastPollByte;              // last poll ID byte decoded (any ID)
+  uint8_t lastReply[kMaxFrameBytes]; // the bytes we last sent, as put on the wire (stuffed)
+  int lastReplyLen;                  // 0 = nothing sent yet
+  uint32_t seq;                      // number of replies sent
+};
+
 class Sensor {
  public:
-  static constexpr int kMaxSlots = 8;
+  static constexpr int kMaxSlots = 16;
 
   Sensor() = default;
   Sensor(const Sensor &) = delete;
@@ -66,6 +76,7 @@ class Sensor {
   bool linked() const;
 
   Stats stats() const;
+  Diag diag() const;
 
  private:
   struct Slot {
@@ -91,6 +102,12 @@ class Sensor {
 
   std::atomic<uint32_t> polls_{0}, answered_{0}, undecodable_{0}, badBits_{0};
   std::atomic<int64_t> lastOurPollUs_{0};
+
+  std::atomic<uint32_t> idCount_[32] = {};
+  std::atomic<uint8_t> lastPollByte_{0};
+  uint8_t lastReply_[kMaxFrameBytes] = {};
+  std::atomic<int> lastReplyLen_{0};
+  std::atomic<uint32_t> replySeq_{0};
 };
 
 }  // namespace sport

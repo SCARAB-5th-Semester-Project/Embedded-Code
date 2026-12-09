@@ -34,7 +34,9 @@ tm.set(temp, 1234);                                // any task, any time
 for (;;) tm.service();                             // waits for the next poll, answers if it is ours
 ```
 `tm.linked()` is true once the receiver polls our ID fast (= it accepted us). `tm.stats()` gives poll /
-answer counters and `badWireBits` (should stay 0). Full example: `examples/BasicSend/main.cpp`.
+answer counters and `badWireBits` (should stay 0). `tm.diag()` shows how often each physical ID was polled and the exact
+bytes of our last reply, for a live view. Up to 16 slots (`kMaxSlots`).
+App IDs in `SportFrame.h`: Temp1/Temp2, RPM, Fuel, AccX/Y/Z, GPS lat/lon, altitude, speed, course. Full example: `examples/BasicSend/main.cpp`.
 In the radio: Telemetry page -> **Discover new sensors** (again after adding a slot).
 
 ### Slots and values

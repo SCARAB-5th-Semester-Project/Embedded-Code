@@ -22,6 +22,11 @@ constexpr uint8_t kDataFrame     = 0x10; // type byte of a normal data frame
 namespace appid {
 constexpr uint16_t Temp1     = 0x0400;   // plain number shown as Tmp1
 constexpr uint16_t Temp2     = 0x0410;   // plain number shown as Tmp2
+constexpr uint16_t Rpm       = 0x0500;   // plain number shown as RPM
+constexpr uint16_t Fuel      = 0x0600;   // plain number shown as Fuel (percent)
+constexpr uint16_t AccX      = 0x0700;   // 0.01 g steps, signed
+constexpr uint16_t AccY      = 0x0710;
+constexpr uint16_t AccZ      = 0x0720;
 constexpr uint16_t GpsLatLon = 0x0800;   // latitude and longitude use the same ID (bit 30 tells which)
 constexpr uint16_t GpsAlt    = 0x0820;   // centimetres
 constexpr uint16_t GpsSpeed  = 0x0830;   // knots * 1000

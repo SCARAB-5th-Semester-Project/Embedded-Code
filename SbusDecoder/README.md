@@ -78,3 +78,8 @@ The tests use frames captured from the real RX8R, plus random pack/unpack round 
 - Not tested on hardware yet: the ESP-IDF `SbusReceiver.h` compiles, but has not run on the board.
 - ESP32 only: `create()` uses the ESP32 UART's hardware RX inversion. Other chips need an external inverter.
 - No telemetry back to the radio (S.Port).
+
+## Debugging a silent receiver (ESP-IDF `Receiver`)
+`rc->bytesReceived()` counts every byte that arrived and `rc->lastBytes(out)` copies the last 25. A healthy RX8R Pro gives
+about 2750 bytes a second (a 25-byte frame every ~9 ms) starting `0F` and ending `00`. A trickle of `00` bytes means the pin
+carries a servo pulse (wrong header) or the ground is not shared. The RX8R needs 5 V, SBUS **OUT**, a common ground, and to be bound.
