@@ -73,6 +73,18 @@ namespace drive::config {
         constexpr auto AccelerometerUpdateInterval = 10ms; // was 50ms: sensor fusion integrates this data
         constexpr auto RpmMeterUpdateInterval = 10ms;
         constexpr auto MotorControlInterval = 10ms;     // match RpmMeterUpdateInterval
+        
+        constexpr std::size_t CommsTaskStackSize = 4096;
+        constexpr std::size_t CommsTaskPriority  = 7;  // above motor (6) and sensor (5) tasks
+        
+        constexpr std::uint8_t kMainNode  = 1;
+        constexpr std::uint8_t kDriveNode = 2;
+
+        constexpr int UartBaud = 921600;
+        constexpr auto LinkTimeout       = 200ms;  // no valid packet for this long => link lost (TODO tune)
+        constexpr auto HeartbeatInterval = 50ms;   // main -> drive
+        constexpr auto CommsPollInterval = 10ms;    // needs CONFIG_FREERTOS_HZ=1000
+
     }
 
         // Closed-loop motor control defaults (see MotorControllerConfig)

@@ -4,6 +4,10 @@
 #include <cstdint>
 #include <span>
 #include <expected>
+#include <type_traits>
+
+#include "CommsTypes.hpp"
+
 
 #include <esp_err.h>
 
@@ -50,6 +54,33 @@ concept RPMMeterDevice = requires(T d,
                 {d.readRpm(now)} -> std::same_as<std::expected<float, esp_err_t>>;
 };
 
+
+template <class M>
+concept CommsMessage =
+    std::is_trivially_copyable_v<M> && std::is_standard_layout_v<M> &&
+    sizeof(M) <= comms::kMaxPayload &&
+    requires {
+        { M::kType } -> std::convertible_to<std::uint8_t>;
+        { M::kPrio } -> std::convertible_to<comms::Prio>;
+    };
+
+// One call moves exactly one whole packet (framing/fragmentation is the transport's job).
+template <class T>
+concept CommsTransport =
+    requires(T t, std::span<const std::byte> tx, std::span<std::byte> rx) {
+        { t.send(tx) } -> std::same_as<bool>;
+        { t.receive(rx) } -> std::same_as<std::size_t>;  // 0 = nothing pending
+    };
+
+// Handlers implement on(msg, header) only for the messages they care about.
+template <class H, class M>
+concept HandlesMessage = requires(H& h, const M& m, const comms::Header& hdr) { h.on(m, hdr); };
+
+template <class H>
+concept HandlesLinkLost = requires(H& h) { h.onLinkLost(); };
+
+template <class H>
+concept HandlesLinkRestored = requires(H& h) { h.onLinkRestored(); };
 
 
 
