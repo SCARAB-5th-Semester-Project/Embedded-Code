@@ -5,7 +5,7 @@
 
 namespace brain::devices {
 
-template <drive::physical::RegisterDevice Dev>
+template <drive::RegisterDevice Dev>
 std::expected<Ds3231<Dev>, esp_err_t> Ds3231<Dev>::create(Dev dev) {
     // No ID register on this chip: a successful read of the status register is the presence check.
     uint8_t status = 0;
@@ -14,7 +14,7 @@ std::expected<Ds3231<Dev>, esp_err_t> Ds3231<Dev>::create(Dev dev) {
     return Ds3231(std::move(dev));
 }
 
-template <drive::physical::RegisterDevice Dev>
+template <drive::RegisterDevice Dev>
 std::expected<DateTime, esp_err_t> Ds3231<Dev>::read() {
     std::array<uint8_t, 7> r{};
     const esp_err_t e = dev_.readRegisters(regSeconds, r);
@@ -36,7 +36,7 @@ std::expected<DateTime, esp_err_t> Ds3231<Dev>::read() {
     return t;
 }
 
-template <drive::physical::RegisterDevice Dev>
+template <drive::RegisterDevice Dev>
 esp_err_t Ds3231<Dev>::set(const DateTime& t) {
     const std::array<uint8_t, 7> r{
         binToBcd(t.second), binToBcd(t.minute), binToBcd(t.hour),  // bit6 = 0 -> 24 h mode
@@ -53,7 +53,7 @@ esp_err_t Ds3231<Dev>::set(const DateTime& t) {
     return dev_.writeRegisters(regStatus, std::span{&status, 1});
 }
 
-template <drive::physical::RegisterDevice Dev>
+template <drive::RegisterDevice Dev>
 std::expected<bool, esp_err_t> Ds3231<Dev>::lostPower() {
     uint8_t status = 0;
     const esp_err_t e = dev_.readRegisters(regStatus, std::span{&status, 1});
@@ -61,7 +61,7 @@ std::expected<bool, esp_err_t> Ds3231<Dev>::lostPower() {
     return (status & statusOsf) != 0;
 }
 
-template <drive::physical::RegisterDevice Dev>
+template <drive::RegisterDevice Dev>
 std::expected<float, esp_err_t> Ds3231<Dev>::temperatureC() {
     std::array<uint8_t, 2> r{};
     const esp_err_t e = dev_.readRegisters(regTempMsb, r);

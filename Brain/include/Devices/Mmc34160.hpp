@@ -7,7 +7,7 @@
 #include <esp_err.h>
 
 #include "Portable.hpp"
-#include "RegisterDevice.hpp"
+#include "Concepts.hpp"
 
 namespace brain::devices {
 
@@ -20,7 +20,7 @@ namespace brain::devices {
 // refreshOffset() now and then (it drifts with temperature).
 //
 // Register map from the MMC34160PJ datasheet. [unverified on hardware]
-template <drive::physical::RegisterDevice Dev>
+template <drive::RegisterDevice Dev>
 class Mmc34160 {
 public:
     static constexpr uint8_t defaultAddress = 0x30;

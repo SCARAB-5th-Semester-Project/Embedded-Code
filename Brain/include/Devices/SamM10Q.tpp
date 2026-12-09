@@ -6,7 +6,7 @@
 
 namespace brain::devices {
 
-template <drive::physical::RegisterDevice Dev>
+template <drive::RegisterDevice Dev>
 std::expected<SamM10Q<Dev>, esp_err_t> SamM10Q<Dev>::create(Dev dev) {
     SamM10Q gps(std::move(dev));
     auto n = gps.bytesAvailable();    // presence check
@@ -14,7 +14,7 @@ std::expected<SamM10Q<Dev>, esp_err_t> SamM10Q<Dev>::create(Dev dev) {
     return gps;
 }
 
-template <drive::physical::RegisterDevice Dev>
+template <drive::RegisterDevice Dev>
 std::expected<uint16_t, esp_err_t> SamM10Q<Dev>::bytesAvailable() {
     std::array<uint8_t, 2> r{};
     const esp_err_t e = dev_.readRegisters(regBytesAvailable, r);
@@ -22,7 +22,7 @@ std::expected<uint16_t, esp_err_t> SamM10Q<Dev>::bytesAvailable() {
     return static_cast<uint16_t>((r[0] << 8) | r[1]);
 }
 
-template <drive::physical::RegisterDevice Dev>
+template <drive::RegisterDevice Dev>
 std::expected<bool, esp_err_t> SamM10Q<Dev>::poll(uint16_t maxBytes) {
     auto waiting = bytesAvailable();
     if (!waiting) return std::unexpected(waiting.error());

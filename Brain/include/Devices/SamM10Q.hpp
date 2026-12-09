@@ -7,7 +7,7 @@
 #include <esp_err.h>
 
 #include "NmeaParser.hpp"
-#include "RegisterDevice.hpp"
+#include "Concepts.hpp"
 
 namespace brain::devices {
 
@@ -16,7 +16,7 @@ namespace brain::devices {
 //   register 0xFD..0xFE = how many bytes are waiting (big-endian)
 //   register 0xFF       = the data stream itself
 // Out of the box the M10 sends NMEA on I2C at 1 Hz, so no configuration is written. [unverified on hardware]
-template <drive::physical::RegisterDevice Dev>
+template <drive::RegisterDevice Dev>
 class SamM10Q {
 public:
     static constexpr uint8_t defaultAddress = 0x42;

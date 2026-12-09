@@ -7,7 +7,7 @@
 #include <esp_err.h>
 
 #include "Portable.hpp"
-#include "RegisterDevice.hpp"
+#include "Concepts.hpp"
 
 namespace brain::devices {
 
@@ -22,7 +22,7 @@ struct DateTime {
 
 // DS3231 real-time clock, I2C address 0x68 (fixed). Keeps time on its coin cell while the board is off.
 // Used for log timestamps and the start-up time sync.
-template <drive::physical::RegisterDevice Dev>
+template <drive::RegisterDevice Dev>
 class Ds3231 {
 public:
     static constexpr uint8_t defaultAddress = 0x68;

@@ -22,7 +22,7 @@ Brain/
 ```
 
 **Reused, not rewritten:**
-- `../Drive/`: `I2CBus`, `I2CDevice`, `RegisterDevice`, `LM75A` (board temperature).
+- `../Drive/`: `I2CBus`, `I2CDevice`, `LM75A` (board temperature), and the `RegisterDevice` concept from `Concepts.hpp`.
   The new drivers follow the same pattern (templated on the register transport, `std::expected`).
 - `../SbusDecoder/`: the RC receiver (now with an ESP-IDF `SbusReceiver.h`).
 

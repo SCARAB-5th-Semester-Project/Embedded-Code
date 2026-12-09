@@ -6,7 +6,7 @@
 
 #include <esp_err.h>
 
-#include "RegisterDevice.hpp"
+#include "Concepts.hpp"
 
 namespace brain::devices {
 
@@ -20,7 +20,7 @@ namespace brain::devices {
 // Reusing the register-style transport (RegisterDevice):
 //   write:  writeRegisters(value, {})        sends exactly one byte = value
 //   read:   readRegisters(outputs_, 1 byte)  re-sends the CURRENT pin states (no change), then reads
-template <drive::physical::RegisterDevice Dev>
+template <drive::RegisterDevice Dev>
 class Pcf8574 {
 public:
     static constexpr uint8_t defaultAddress = 0x38;  // A variant, A2..A0 = 0

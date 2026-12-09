@@ -8,7 +8,7 @@
 
 namespace brain::devices {
 
-template <drive::physical::RegisterDevice Dev>
+template <drive::RegisterDevice Dev>
 std::expected<Mmc34160<Dev>, esp_err_t> Mmc34160<Dev>::create(Dev dev) {
     uint8_t id = 0;
     esp_err_t e = dev.readRegisters(regProductId, std::span{&id, 1});
@@ -25,7 +25,7 @@ std::expected<Mmc34160<Dev>, esp_err_t> Mmc34160<Dev>::create(Dev dev) {
     return mag;
 }
 
-template <drive::physical::RegisterDevice Dev>
+template <drive::RegisterDevice Dev>
 esp_err_t Mmc34160<Dev>::pulse(uint8_t setOrReset) {
     esp_err_t e = dev_.writeRegisters(regControl0, std::span{&ctrlRefill, 1});
     if (e != ESP_OK) return e;
@@ -35,7 +35,7 @@ esp_err_t Mmc34160<Dev>::pulse(uint8_t setOrReset) {
     return e;
 }
 
-template <drive::physical::RegisterDevice Dev>
+template <drive::RegisterDevice Dev>
 std::expected<Vector3, esp_err_t> Mmc34160<Dev>::measureRawCounts() {
     esp_err_t e = dev_.writeRegisters(regControl0, std::span{&ctrlTakeMeasurement, 1});
     if (e != ESP_OK) return std::unexpected(e);
@@ -58,7 +58,7 @@ std::expected<Vector3, esp_err_t> Mmc34160<Dev>::measureRawCounts() {
     return Vector3{axis(0), axis(2), axis(4)};
 }
 
-template <drive::physical::RegisterDevice Dev>
+template <drive::RegisterDevice Dev>
 esp_err_t Mmc34160<Dev>::refreshOffset() {
     // RESET first, SET last: the sensor is left in the SET direction, which readGauss() assumes.
     esp_err_t e = pulse(ctrlReset);
@@ -77,7 +77,7 @@ esp_err_t Mmc34160<Dev>::refreshOffset() {
     return ESP_OK;
 }
 
-template <drive::physical::RegisterDevice Dev>
+template <drive::RegisterDevice Dev>
 std::expected<Vector3, esp_err_t> Mmc34160<Dev>::readGauss() {
     auto c = measureRawCounts();
     if (!c) return std::unexpected(c.error());
