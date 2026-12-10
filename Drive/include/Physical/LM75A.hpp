@@ -23,6 +23,11 @@ public:
     // Checks the product ID register.
     static std::expected<LM75A<Dev>, esp_err_t> create(Dev dev);
 
+    LM75A(const LM75A&) = delete;
+    LM75A& operator=(const LM75A&) = delete;
+    LM75A(LM75A&&) = default;
+    LM75A& operator=(LM75A&&) = default;
+
     // Reads the temperature register, returns degrees Celsius.
     // Don't poll faster than ~300 ms, otherwise the conversion keeps
     // getting restarted and the register never updates.

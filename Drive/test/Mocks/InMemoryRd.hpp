@@ -9,14 +9,7 @@
 
 #include "MPU6050.hpp"
 
-template <typename T>
-concept RegisterDevice = requires(T d,
-                                  uint8_t reg,
-                                  std::span<const uint8_t> in,
-                                  std::span<uint8_t> out) {
-    { d.writeRegisters(reg, in) } -> std::same_as<esp_err_t>;
-    { d.readRegisters(reg, out) } -> std::same_as<esp_err_t>;
-};
+
 
 namespace drive::test {
     

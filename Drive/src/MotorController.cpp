@@ -8,6 +8,7 @@
 #include <utility>
 
 #include <esp_pthread.h>
+#include <esp_log.h>
 
 namespace drive::control {
 
@@ -37,7 +38,7 @@ std::expected<std::unique_ptr<MotorController>, esp_err_t> MotorController::crea
 
     // Private constructor, so no make_unique; nothrow so OOM is an error code, not an abort.
     std::unique_ptr<MotorController> mc(
-        new (std::nothrow) MotorController(std::move(driver), std::move(encoder), state, std::move(cfg)));
+        new (std::nothrow) MotorController(std::move(driver), encoder, state, std::move(cfg)));
     if (!mc) return std::unexpected(ESP_ERR_NO_MEM);
 
     mc->start();
@@ -63,8 +64,9 @@ void MotorController::start() {
     pcfg.prio = cfg_.priority;
     pcfg.pin_to_core = cfg_.pinToCore;
     esp_pthread_set_cfg(&pcfg);
-
-    thread_ = std::jthread([this](std::stop_token st) { run(std::move(st)); });
+    ESP_LOGI("MC", "before thread");
+    thread_ = std::jthread([this](std::stop_token st) { run(std::move(st)); }); // FUNNY THING RAII ON THREADS DOESN"T WORK BECAUSE OF SOME ESP-IDF BULLSHIT LUCKILY THIS WON"T BE A PROBLEM UNLESS WE DECIDE TO EXPAND THE PROJECT FOR SOME MORE COMPLEX STUF XDDXXDDXXDXDXDXDD, totally not wasted 1 hour was spent here
+    ESP_LOGI("MC", "after thread");
 }
 
 void MotorController::setTargetRpm(float rpm) noexcept {

@@ -68,7 +68,7 @@ public:
 
     // Calibrate mode blocks for roughly opts.samples * opts.interval.
     template <BlobStore Store>
-    static std::expected<Sensor, esp_err_t> create(Dev dev, Store& store,
+    static std::expected<Sensor, esp_err_t> create(Dev&& dev, Store& store,
                                                    CalibrationMode mode, Options opts);
 
     Sensor(Sensor&&) noexcept = default;

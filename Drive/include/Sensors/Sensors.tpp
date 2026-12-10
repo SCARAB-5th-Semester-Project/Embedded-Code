@@ -16,7 +16,7 @@ template <typename Dev, Averageable Sample, std::size_t N, typename Reader>
     }
 template <BlobStore Store>
 std::expected<Sensor<Dev, Sample, N, Reader>, esp_err_t>
-Sensor<Dev, Sample, N, Reader>::create(Dev dev, Store& store, CalibrationMode mode,
+Sensor<Dev, Sample, N, Reader>::create(Dev&& dev, Store& store, CalibrationMode mode,
                                        Options opts) {
     Sensor s{std::move(dev)};
 

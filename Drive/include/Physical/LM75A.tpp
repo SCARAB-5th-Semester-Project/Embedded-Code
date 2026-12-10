@@ -16,7 +16,7 @@ LM75A<Dev>::create(Dev dev) {
         return std::unexpected(ESP_ERR_NOT_FOUND);
     }
 
-    return LM75A(std::move(dev));
+    return LM75A<Dev>(std::move(dev));
 }
 
 template <RegisterDevice Dev>
