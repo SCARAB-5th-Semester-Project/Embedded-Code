@@ -1,0 +1,62 @@
+dependencies:
+  espp/base_component:
+    component_hash: 9233dfebfba4c659e82b0981dcfeaaffe63990a70e242c8150262dc79a0eb0e4
+    dependencies:
+    - name: espp/logger
+      registry_url: https://components.espressif.com
+      require: private
+      version: '>=1.0'
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com
+      type: service
+    version: 1.5.1
+  espp/format:
+    component_hash: 8943d31ce54bb8337eb4b737b4369a991f82907101d7320d30615bad72dbc82b
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com
+      type: service
+    version: 1.5.1
+  espp/logger:
+    component_hash: 1a7b58085556783f7bcc51372b8f3bfa2692b164945437b85fdc2b4d52fc80a5
+    dependencies:
+    - name: espp/format
+      registry_url: https://components.espressif.com
+      require: private
+      version: '>=1.0'
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com
+      type: service
+    version: 1.5.1
+  espp/task:
+    component_hash: 5ee5a404719832350a135e6e05f3e923d8bbc37642e581e9ea942ee21146f32c
+    dependencies:
+    - name: espp/base_component
+      registry_url: https://components.espressif.com
+      require: private
+      version: '>=1.0'
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.5.1
+  idf:
+    source:
+      type: idf
+    version: 5.5.0
+direct_dependencies:
+- espp/task
+manifest_hash: 7f072950a7a681a9d92987055a997175cc6f1726e170fef3bc34e0655e744b08
+target: esp32s3
+version: 2.0.0
