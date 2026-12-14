@@ -24,6 +24,7 @@ namespace drive::sensors {
 enum class CalibrationMode {
     Load,       // read offset from the store (identity offset if none saved yet)
     Calibrate,  // sample now, compute offset, save it to the store
+    Ignore,     // don't load or save
 };
 
 template <Averageable Sample>

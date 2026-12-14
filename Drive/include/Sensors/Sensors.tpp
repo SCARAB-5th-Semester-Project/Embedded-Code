@@ -7,6 +7,7 @@
 
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include "esp_log.h"
 
 namespace drive::sensors {
 
@@ -23,7 +24,7 @@ Sensor<Dev, Sample, N, Reader>::create(Dev&& dev, Store& store, CalibrationMode 
     if (mode == CalibrationMode::Calibrate) {
         if (esp_err_t err = s.calibrate(store, opts); err != ESP_OK)
             return std::unexpected(err);
-    } else {
+    } else if(mode == CalibrationMode::Load) {
         auto loaded = loadOffset<Sample>(store, opts.key);
         if (loaded) {
             s.offset_ = *loaded;
@@ -32,6 +33,9 @@ Sensor<Dev, Sample, N, Reader>::create(Dev&& dev, Store& store, CalibrationMode 
             return std::unexpected(loaded.error());  // corrupt / wrong size / NVS failure
         }
         // NOT_FOUND: keep identity offset, calibrated() stays false.
+    } else if (mode != CalibrationMode::Ignore) {
+        s.offset_ = {};
+        s.calibrated_ = true;
     }
     return s;  // NRVO / implicit move
 }
@@ -54,20 +58,25 @@ template <typename Dev, Averageable Sample, std::size_t N, typename Reader>
 template <BlobStore Store>
 esp_err_t Sensor<Dev, Sample, N, Reader>::calibrate(Store& store, const Options& opts) {
     if (opts.samples == 0) return ESP_ERR_INVALID_ARG;
-
+    ESP_LOGI("Calibration", "1");
     Calibrator<Sample> cal;
     const TickType_t delay = std::max<TickType_t>(1, pdMS_TO_TICKS(opts.interval.count()));
 
     for (std::size_t i = 0; i < opts.samples; ++i) {
+        ESP_LOGI("Calibration", "preRead");
         auto raw = Reader::read(dev_);
+        ESP_LOGI("Calibration", "postRead");
         if (!raw) return raw.error();   // abort: leave previous offset untouched
+        ESP_LOGI("Calibration", "pre Add");
         cal.add(*raw);
+        ESP_LOGI("Calibration", "preDelay");
         vTaskDelay(delay);
+        ESP_LOGI("Calibration", "postDelay");
     }
-
+    ESP_LOGI("Calibration", "2");
     const Sample off = *cal.offset(opts.reference);
     if (esp_err_t err = saveOffset(store, opts.key, off); err != ESP_OK) return err;
-
+    ESP_LOGI("Calibration", "3");
     offset_ = off;
     calibrated_ = true;
     buffer_.clear();   // old samples used the old offset

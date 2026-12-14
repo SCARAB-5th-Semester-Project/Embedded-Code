@@ -1,7 +1,7 @@
 #pragma once
 // Although I tried to use cpp stdlib to do threads as much as I could,
 // default implementation still includes lot of esp-idf specific stuff, so FreeRTOS
-#ifndef MOCKS_TEST
+#ifdef MOCKS_TEST
 #include "../../test/Mocks/DriveSensors.hpp"
 #else
 #include "DriveSensors.hpp"
