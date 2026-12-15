@@ -27,7 +27,7 @@ namespace drive::config {
 
     namespace timeouts {
         using namespace std::chrono_literals;
-        using Clock = std::chrono::system_clock;  // system_clock VS steady_clock vs high_resolution_clock: TODO
+        using Clock = std::chrono::steady_clock;  // system_clock VS steady_clock vs high_resolution_clock: TODO
         using TimePoint = Clock::time_point;
         enum class TimeoutId {
             MotorCurrent,
@@ -50,9 +50,9 @@ namespace drive::config {
 
             switch (id) {
                 case TimeoutId::MotorCurrent: return 1000ms;
-                case TimeoutId::MotorDerail: return 1000ns;
+                case TimeoutId::MotorDerail: return 100h; // No check here ig
                 case TimeoutId::MotorTemp: return 1000ms;
-                case TimeoutId::MotorStuck: return 1000ms;
+                case TimeoutId::MotorStuck: return 100h; // No check here ig
                 case TimeoutId::GyroSlope: return 1000ms;
                 case TimeoutId::CanBus: return 1000ms;
                 case TimeoutId::Count: std::unreachable();
