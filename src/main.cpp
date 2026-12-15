@@ -1,34 +1,165 @@
 #include <Arduino.h>
-#include "MicroSDReader.h"
+#include <cstdio>
 
+#include "MicroSDReader.h"
+#include "SamM10QArduino.h"
+#include "SbusInput.h"
+#include "SharedI2C.h"
+#include "UserInterface.h"
+
+UserInterface ui;
 MicroSDReader sdReader;
-const char* testFilePath = "/sd_test.txt";
+brain::devices::SamM10QArduino gps;
+SbusInput sbusInput;
+bool uiReady = false;
+bool sdReady = false;
+bool gpsReady = false;
+bool gpsLogReady = false;
+bool sbusReady = false;
+
+constexpr int SBUS_RX_GPIO = -1; // Set to the wired SBUS output GPIO to enable reception.
+constexpr char TEST_FILE_PATH[] = "/sd_test.txt";
+constexpr char GPS_FILE_PATH[] = "/gps.txt";
 
 void setup() {
   Serial.begin(115200);
   delay(3000);
-  Serial.println("Starting microSD read/write test");
+  Serial.println("Starting main MCU modules");
 
-  if (!sdReader.initialise()) {
+  const bool busAReady = SharedI2C::beginA();
+  const bool busBReady = SharedI2C::beginB();
+  if (!busAReady) {
+    Serial.println("I2C bus A failed to start (SDA 8, SCL 9)");
+  }
+  if (!busBReady) {
+    Serial.println("I2C bus B failed to start (SDA 15, SCL 16)");
+  }
+
+  uiReady = ui.begin();
+  if (!uiReady) {
+    Serial.println("UI controls unavailable; check PCF8574 and I2C wiring");
+  } else {
+    Serial.println("UI ready; select the DIP settings and press the button to confirm");
+  }
+
+  sdReady = sdReader.initialise();
+  if (!sdReady) {
     Serial.println("MicroSD or DS3231 initialization failed");
-    return;
   }
 
-  if (!sdReader.createFile(testFilePath)) {
-    Serial.println("Failed to create microSD test file");
-    return;
+  if (sdReady) {
+    if (!sdReader.createFile(TEST_FILE_PATH)) {
+      Serial.println("Failed to create microSD test file");
+    } else if (!sdReader.writeToFile("MicroSD write test", TEST_FILE_PATH)) {
+      Serial.println("Failed to write microSD test file");
+    } else {
+      Serial.println("Reading microSD test file:");
+      sdReader.readFromFile(TEST_FILE_PATH);
+      Serial.println("\nMicroSD test complete");
+    }
+
+    gpsLogReady = sdReader.createFile(GPS_FILE_PATH);
+    if (!gpsLogReady) {
+      Serial.println("Failed to create GPS log file");
+    }
   }
 
-  if (!sdReader.writeToFile("MicroSD write test", testFilePath)) {
-    Serial.println("Failed to write microSD test file");
-    return;
+  gpsReady = gps.begin();
+  if (!gpsReady) {
+    Serial.println("SAM-M10Q not detected on I2C bus B (SDA 15, SCL 16)");
+  } else {
+    Serial.println("SAM-M10Q ready");
   }
 
-  Serial.println("Reading microSD test file:");
-  sdReader.readFromFile(testFilePath);
-  Serial.println("\nMicroSD test complete");
+  if (SBUS_RX_GPIO < 0) {
+    Serial.println("SBUS disabled: set SBUS_RX_GPIO when the receiver is wired");
+  } else {
+    sbusReady = sbusInput.begin(SBUS_RX_GPIO);
+    if (!sbusReady) {
+      Serial.println("SBUS UART initialization failed");
+    } else {
+      Serial.println("SBUS receiver ready");
+    }
+  }
+
+  if (gpsLogReady) {
+    Serial.println("GPS fixes will be timestamped in /gps.txt");
+  }
 }
 
 void loop() {
-  delay(1000);
+  static uint32_t lastGpsPollMs = 0;
+  static uint32_t lastGpsLogMs = 0;
+  static uint32_t lastGpsErrorMs = 0;
+  static uint32_t lastStatusMs = 0;
+  const uint32_t now = millis();
+
+  if (uiReady) {
+    ui.update();
+  }
+
+  sbusInput.update();
+
+  if (gpsReady && now - lastGpsPollMs >= 200) {
+    lastGpsPollMs = now;
+    const brain::devices::GpsPollResult result = gps.poll();
+    if (result == brain::devices::GpsPollResult::Error &&
+        now - lastGpsErrorMs >= 5000) {
+      lastGpsErrorMs = now;
+      Serial.println("SAM-M10Q I2C read failed");
+    } else if (result == brain::devices::GpsPollResult::Updated) {
+      const brain::devices::GpsFix& fix = gps.fix();
+      if (gpsLogReady && fix.valid && now - lastGpsLogMs >= 1000) {
+        char entry[128];
+        const int length = std::snprintf(
+            entry,
+            sizeof(entry),
+            "GPS,%.6f,%.6f,%.1f,%.2f,%.1f,%u,%u",
+            fix.latDeg,
+            fix.lonDeg,
+            fix.altitudeM,
+            fix.speedMps,
+            fix.courseDeg,
+            static_cast<unsigned int>(fix.satellites),
+            static_cast<unsigned int>(fix.quality));
+        if (length < 0 || static_cast<size_t>(length) >= sizeof(entry)) {
+          Serial.println("Failed to format GPS log entry");
+        } else if (!sdReader.writeToFile(entry, GPS_FILE_PATH)) {
+          Serial.println("Failed to write GPS log entry");
+        } else {
+          lastGpsLogMs = now;
+        }
+      }
+    }
+  }
+
+  if (now - lastStatusMs >= 1000) {
+    lastStatusMs = now;
+    const brain::devices::GpsFix& fix = gps.fix();
+    if (!gpsReady) {
+      Serial.print("GPS unavailable | ");
+    } else if (fix.valid) {
+      Serial.printf(
+          "GPS %.6f,%.6f sats %u | ",
+          fix.latDeg,
+          fix.lonDeg,
+          static_cast<unsigned int>(fix.satellites));
+    } else {
+      Serial.print("GPS no fix | ");
+    }
+
+    if (sbusReady && sbusInput.connected()) {
+      Serial.printf(
+          "SBUS x %+.2f y %+.2f button %u\n",
+          sbusInput.axis(1),
+          sbusInput.axis(2),
+          sbusInput.on(3) ? 1U : 0U);
+    } else if (sbusReady) {
+      Serial.println("SBUS no signal");
+    } else {
+      Serial.println("SBUS not wired");
+    }
+  }
+
+  delay(5);
 }

@@ -6,7 +6,7 @@
 
 class UserInterface {
 public:
-  void begin();
+  bool begin();
   void update();
   void espNowSetup();
   bool sendEspNowMessage(const uint8_t* data, size_t length);

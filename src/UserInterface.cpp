@@ -1,12 +1,12 @@
 #include "UserInterface.h"
-#include <Wire.h>
+#include "SharedI2C.h"
+
 #include <esp_now.h>
 #include <WiFi.h>
 
 namespace {
-constexpr uint8_t SDA_PIN = 21;
-constexpr uint8_t SCL_PIN = 22;
 constexpr uint8_t BUTTON_MASK = 0x08;     // P3
+constexpr bool BUTTON_ACTIVE_LOW = false;
 constexpr uint8_t MASTER_SLAVE_MASK = 0x10; // P4 DIP switch
 constexpr uint8_t LEFT_RIGHT_MASK = 0x20;   // P5 DIP switch
 constexpr uint8_t CALIBRATION_MASK = 0x40;  // P6 DIP switch
@@ -60,12 +60,14 @@ void onEspNowReceive(const uint8_t* macAddress,
 
 }
 
-void UserInterface::begin() {
-  Wire.begin(SDA_PIN, SCL_PIN);
-  Wire.setClock(100000);
-  Wire.setTimeOut(50);
+bool UserInterface::begin() {
+  if (!SharedI2C::beginA()) {
+    Serial.println("I2C bus A initialization failed; UI unavailable");
+    return false;
+  }
 
-  if (!expander_.begin()) {
+  const bool expanderReady = expander_.begin();
+  if (!expanderReady) {
     Serial.println("PCF8574 not found; using configured address");
   }
 
@@ -75,11 +77,15 @@ void UserInterface::begin() {
   setupLastPressed = false;
   setupLedLastToggleMs = millis();
   setupLedRedOn = true;
-  setRgbLed(true, false, false);
+  if (expanderReady) {
+    setRgbLed(true, false, false);
+  }
 
   oledDisplay_.drawSetupTitle();
 
-  ModuleSetup();
+  if (expanderReady) {
+    ModuleSetup();
+  }
 
   if (setupActive) {
     oledDisplay_.drawSetupStatus(isMaster, isLeft, calibrationMode);
@@ -89,20 +95,21 @@ void UserInterface::begin() {
   lastPressed = false;
   rebootStarted = false;
   abortedReboot = false;
+
+  return expanderReady;
 }
 
 void UserInterface::setRgbLed(bool red, bool green, bool blue) {
-  uint8_t output = 0xFF;
+  uint8_t output = 0xF8;
 
-  // false means ON because P0-P2 are active-low outputs.
-  if (!red) {
-    output &= static_cast<uint8_t>(~LED_RED_MASK);
+  if (red) {
+    output |= LED_RED_MASK;
   }
-  if (!green) {
-    output &= static_cast<uint8_t>(~LED_GREEN_MASK);
+  if (green) {
+    output |= LED_GREEN_MASK;
   }
-  if (!blue) {
-    output &= static_cast<uint8_t>(~LED_BLUE_MASK);
+  if (blue) {
+    output |= LED_BLUE_MASK;
   }
 
   expander_.writePort(output);
@@ -184,8 +191,9 @@ void UserInterface::update() {
     }
   }
 
-  const bool pressed =
-      portValueValid && (portValue & BUTTON_MASK) != 0;
+  const bool buttonLevelHigh = (portValue & BUTTON_MASK) != 0;
+  const bool pressed = portValueValid &&
+      (BUTTON_ACTIVE_LOW ? !buttonLevelHigh : buttonLevelHigh);
 
   if (setupActive) {
     if (pressed && !setupLastPressed) {
@@ -248,7 +256,8 @@ bool UserInterface::buttonPressed() {
     return false;
   }
 
-  return (portValue & BUTTON_MASK) != 0;
+  const bool buttonLevelHigh = (portValue & BUTTON_MASK) != 0;
+  return BUTTON_ACTIVE_LOW ? !buttonLevelHigh : buttonLevelHigh;
 }
 
 

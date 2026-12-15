@@ -16,7 +16,7 @@ Brain/
     Mmc34160                 compass, the chip on the PMOD CMPS2
     Ds3231                   real-time clock
     Pcf8574                  I/O expander (DIP switches + status LEDs)
-    SamM10Q + NmeaParser     GPS over I2C, NMEA text -> position fix
+    SamM10Q                  GPS over I2C, NMEA text -> position fix
     Portable.hpp             plain math (BCD, echo time -> cm, heading), no ESP-IDF
   test/test_portable.cpp     PC tests for the plain parts
 ```
@@ -27,6 +27,7 @@ Brain/
 - `../SbusDecoder/`: the RC receiver (now with an ESP-IDF `SbusReceiver.h`).
 
 So this folder **only builds when `Drive/` and `SbusDecoder/` are in the same checkout**.
+The portable NMEA parser is shared from `../lib/NmeaParser/`.
 
 ## Using it
 ```cpp
@@ -59,7 +60,7 @@ pio device monitor      # logs at 115200
 
 ## Tests on a PC
 ```
-g++ -std=c++17 -Wall -Wextra -Iinclude/Devices test/test_portable.cpp src/Devices/NmeaParser.cpp -o test_portable
+g++ -std=c++17 -Wall -Wextra -Iinclude/Devices -I../lib/NmeaParser/src test/test_portable.cpp ../lib/NmeaParser/src/NmeaParser.cpp -o test_portable
 ./test_portable
 ```
 

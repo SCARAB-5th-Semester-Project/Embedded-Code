@@ -1,6 +1,6 @@
 // Host-side tests for the parts of the Brain library that don't touch hardware.
 // From the Brain folder:
-//   g++ -std=c++17 -Wall -Wextra -Iinclude/Devices test/test_portable.cpp src/Devices/NmeaParser.cpp -o test_portable && ./test_portable
+//   g++ -std=c++17 -Wall -Wextra -Iinclude/Devices -I../lib/NmeaParser/src test/test_portable.cpp ../lib/NmeaParser/src/NmeaParser.cpp -o test_portable && ./test_portable
 #include <cmath>
 #include <cstdio>
 #include <cstring>

@@ -7,6 +7,7 @@ set(shared_sources
     ${CMAKE_SOURCE_DIR}/../SbusDecoder/src/SbusFrame.cpp
     ${CMAKE_SOURCE_DIR}/../SbusDecoder/src/SbusParser.cpp
     ${CMAKE_SOURCE_DIR}/../SbusDecoder/src/SbusDecoder.cpp
+    ${CMAKE_SOURCE_DIR}/../lib/NmeaParser/src/NmeaParser.cpp
 )
 
 idf_component_register(SRCS ${app_sources} ${shared_sources})

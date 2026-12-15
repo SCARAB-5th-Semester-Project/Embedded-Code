@@ -3,7 +3,8 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace brain::devices {
+namespace brain {
+namespace devices {
 
 namespace {
 
@@ -128,4 +129,5 @@ bool NmeaParser::parseGga(const char* const* f, int n) {
     return true;
 }
 
-} // namespace brain::devices
+} // namespace devices
+} // namespace brain

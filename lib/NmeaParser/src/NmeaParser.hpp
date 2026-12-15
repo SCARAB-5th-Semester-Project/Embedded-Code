@@ -11,7 +11,8 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace brain::devices {
+namespace brain {
+namespace devices {
 
 struct GpsFix {
     bool     valid = false;      // RMC says 'A' (active) and GGA quality > 0
@@ -50,4 +51,5 @@ private:
     uint32_t ok_ = 0, badChecksum_ = 0;
 };
 
-} // namespace brain::devices
+} // namespace devices
+} // namespace brain

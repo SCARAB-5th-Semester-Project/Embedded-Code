@@ -1,12 +1,15 @@
 #include "DS3231.h"
 
-#include <Wire.h>
+#include "SharedI2C.h"
+
 #include <cstdio>
 
-bool DS3231::begin(uint8_t sdaPin, uint8_t sclPin) {
-    Wire.begin(sdaPin, sclPin);
+bool DS3231::begin() {
+    if (!SharedI2C::beginA()) {
+        return false;
+    }
 
-    if (!rtc.begin()) {
+    if (!rtc.begin(&SharedI2C::busA())) {
         return false;
     }
 

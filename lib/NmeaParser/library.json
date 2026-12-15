@@ -1,0 +1,7 @@
+{
+  "name": "NmeaParser",
+  "version": "1.0.0",
+  "description": "Portable NMEA parser shared by the Brain and Arduino firmware.",
+  "frameworks": "*",
+  "platforms": "*"
+}
