@@ -92,17 +92,15 @@ void MotorController::run(std::stop_token st) {
         config::timeouts::timeout(config::timeouts::TimeoutId::MotorStuck));
     const float encSign = cfg_.encoderInverted ? -1.0f : 1.0f;
     const float rpmToMps = cfg_.motion.metersPerRev / 60.0f;
+    constexpr float kEaseSeconds = 0.15f;  // bigger = softer start/stop
 
-    // Controller state (reset whenever the motor is cut)
-    float ramped = 0.0f;     // eased target [RPM]
-    float integral = 0.0f;   // [duty]
-    float filtered = 0.0f;   // filtered measurement [RPM]
+    float ramped = 0.0f;    // linear ramp toward target [RPM]
+    float eased = 0.0f;     // smoothed ramp, what we actually follow [RPM]
+    float integral = 0.0f;  // [duty]
+    float filtered = 0.0f;  // measured speed [RPM]
     float duty = 0.0f;
-    float traction = 1.0f;   // 1 = full target, lower while slipping
     bool primed = false;
     std::optional<SteadyClock::time_point> stallSince;
-
-    MotionEstimate est{};
 
     auto last = SteadyClock::now();
     auto next = last;
@@ -114,83 +112,65 @@ void MotorController::run(std::stop_token st) {
         const float dt = std::chrono::duration<float>(now - last).count();
         last = now;
 
-        // --- read speed (the sensor task updates the encoder, we only look) ---
+        // --- encoder speed ---
         if (const auto s = encoder_.latest()) {
             const float raw = encSign * *s;
             filtered = primed ? filtered + cfg_.rpmFilterAlpha * (raw - filtered) : raw;
             primed = true;
-            measured_.store(filtered, std::memory_order_relaxed);
         }
+        measured_.store(filtered, std::memory_order_relaxed);
+        groundSpeed_.store(filtered * rpmToMps, std::memory_order_relaxed);
 
-        // --- sensor fusion: pitch, ground speed, slip ---
-        est = primed ? motion_.update(filtered * rpmToMps, now) : MotionEstimate{};
-        pitchDeg_.store(est.pitchRad * kRadToDeg, std::memory_order_relaxed);
-        groundSpeed_.store(est.valid ? est.speedMps : filtered * rpmToMps, std::memory_order_relaxed);
-        slipping_.store(est.slipping, std::memory_order_relaxed);
-
-        // --- ControlState: report slope, obey health/limit ---
-        if (est.valid) state_.gyroSlopeCheck(std::fabs(est.pitchRad) * kRadToDeg);
+        // --- slope check (gyro) ---
+        if (primed) {
+            const MotionEstimate est = motion_.update(filtered * rpmToMps, now);
+            if (est.valid) {
+                const float pitchDeg = est.pitchRad * kRadToDeg;
+                pitchDeg_.store(pitchDeg, std::memory_order_relaxed);
+                state_.gyroSlopeCheck(std::fabs(pitchDeg));
+            }
+        }
 
         const DriveStatus status = state_.getDriveStatus();
         const bool stateTrip = status.health >= DriveHealth::ERROR;
-        if (stateTrip) {
-            // Drop the user's intent too, so the motor doesn't lurch back
-            // into motion when the state recovers by itself.
-            target_.store(0.0f, std::memory_order_relaxed);
-        }
+        if (stateTrip) target_.store(0.0f, std::memory_order_relaxed);
 
-        // --- cut: brake immediately, bypassing ramp and slew ---
+        // --- cut: stop immediately ---
         if (stateTrip || fault() != MotorFault::None) {
-            ramped = integral = duty = 0.0f;
-            traction = 1.0f;
+            ramped = eased = integral = duty = 0.0f;
             primed = false;
             stallSince.reset();
             motion_.reset();
             driver_.setSpeed(0.0f);
             duty_.store(0.0f, std::memory_order_relaxed);
-            traction_.store(1.0f, std::memory_order_relaxed);
             std::this_thread::sleep_until(next);
             continue;
         }
 
-        // --- traction control: back off while slipping ---
-        traction = est.slipping
-                       ? std::max(cfg_.slipMinScale, traction - cfg_.slipBackoffPerS * dt)
-                       : std::min(1.0f, traction + cfg_.slipRecoverPerS * dt);
-        traction_.store(traction, std::memory_order_relaxed);
-
-        // --- throttle (status.limit) * traction, then ease the target ---
+        // --- ease in / ease out ---
         const float limit = clampf(status.limit, 0.0f, 1.0f);
-        const float target = target_.load(std::memory_order_relaxed) * limit * traction;
+        const float target = target_.load(std::memory_order_relaxed) * limit;
         ramped = approach(ramped, target, cfg_.maxAccelRpmPerS * dt);
+        eased += (ramped - eased) * (dt / (kEaseSeconds + dt));
+        if (ramped == 0.0f && std::fabs(eased) < cfg_.stallRpm) eased = 0.0f;
 
-        // --- feedforward + gravity + PI ---
-        const float error = ramped - filtered;
-
-        if (ramped == 0.0f && std::fabs(filtered) < cfg_.stallRpm) {
-            integral = 0.0f; // at rest, don't wind up
+        // --- feedforward + PI ---
+        const float error = eased - filtered;
+        if (eased == 0.0f && std::fabs(filtered) < cfg_.stallRpm) {
+            integral = 0.0f;
         } else {
             integral = clampf(integral + cfg_.ki * error * dt,
                               -cfg_.integralLimit, cfg_.integralLimit);
         }
-
-        // Gravity always pulls back downhill, so the compensation is along
-        // +forward whichever way we travel (pitch > 0 = nose up).
-        float gravityFf = 0.0f;
-        if (est.valid) {
-            const float fade = clampf(std::fabs(ramped) / cfg_.gravityFadeRpm, 0.0f, 1.0f);
-            gravityFf = cfg_.gravityDutyPerSin * std::sin(est.pitchRad) * fade;
-        }
-
-        const float out = clampf(ramped / cfg_.maxRpm + gravityFf + cfg_.kp * error + integral,
+        const float out = clampf(eased / cfg_.maxRpm + cfg_.kp * error + integral,
                                  -1.0f, 1.0f);
 
-        // --- slew-limit the actual driver command ---
+        // --- update the MD20A ---
         duty = approach(duty, out, cfg_.maxDutySlewPerS * dt);
         if (driver_.setSpeed(duty) != ESP_OK) latchFault(MotorFault::DriverFailure);
         duty_.store(duty, std::memory_order_relaxed);
 
-        // --- stall detection: high duty but no rotation ---
+        // --- stall detection ---
         if (std::fabs(duty) > cfg_.stallDuty && std::fabs(filtered) < cfg_.stallRpm) {
             if (!stallSince) stallSince = now;
             else if (now - *stallSince > stallTimeout) latchFault(MotorFault::Stalled);
@@ -198,7 +178,6 @@ void MotorController::run(std::stop_token st) {
             stallSince.reset();
         }
 
-        // --- keep the period; resync if we overran badly ---
         if (SteadyClock::now() > next + period) next = SteadyClock::now();
         std::this_thread::sleep_until(next);
     }
