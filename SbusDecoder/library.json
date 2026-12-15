@@ -1,0 +1,8 @@
+{
+  "name": "SbusDecoder",
+  "version": "0.1.0",
+  "description": "Decodes the SBUS stream from a FrSky RX8R (Taranis) into channels, axes and switches. Portable C++ core plus an ESP-IDF UART reader.",
+  "keywords": "sbus, frsky, taranis, rx8r, rc, receiver, esp32",
+  "frameworks": "*",
+  "platforms": "*"
+}

@@ -1,0 +1,8 @@
+{
+  "name": "SportTelemetry",
+  "version": "0.1.0",
+  "description": "Answers a FrSky receiver's S.Port polls so the radio shows our values as sensors. Portable frame builder plus an ESP-IDF bit-bang reply.",
+  "keywords": "sport, smartport, frsky, taranis, rx8r, telemetry, esp32",
+  "frameworks": "*",
+  "platforms": "*"
+}
