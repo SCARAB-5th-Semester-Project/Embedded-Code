@@ -1,19 +1,34 @@
 #include <Arduino.h>
-#include <Wire.h>
-#include "UserInterface.h"
-#include "OLEDDisplay.h"
-#include "PCF8574.h"
+#include "MicroSDReader.h"
 
-UserInterface ui;
+MicroSDReader sdReader;
+const char* testFilePath = "/sd_test.txt";
 
 void setup() {
   Serial.begin(115200);
-  delay(500);
-  ui.begin();
-  Serial.println("Ready");
+  delay(3000);
+  Serial.println("Starting microSD read/write test");
+
+  if (!sdReader.initialise()) {
+    Serial.println("MicroSD or DS3231 initialization failed");
+    return;
+  }
+
+  if (!sdReader.createFile(testFilePath)) {
+    Serial.println("Failed to create microSD test file");
+    return;
+  }
+
+  if (!sdReader.writeToFile("MicroSD write test", testFilePath)) {
+    Serial.println("Failed to write microSD test file");
+    return;
+  }
+
+  Serial.println("Reading microSD test file:");
+  sdReader.readFromFile(testFilePath);
+  Serial.println("\nMicroSD test complete");
 }
 
 void loop() {
-  ui.update();
-  delay(50);
+  delay(1000);
 }
