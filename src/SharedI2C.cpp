@@ -3,7 +3,7 @@
 namespace {
 
 bool busAInitialized = false;
-bool busBInitialized = false;
+// bool busBInitialized = false;
 
 bool initializeBus(
     TwoWire& wire, uint8_t sdaPin, uint8_t sclPin, bool& initialized) {
@@ -34,7 +34,7 @@ TwoWire& busA() {
 }
 
 TwoWire& busB() {
-    return Wire1;
+    return Wire;
 }
 
 bool beginA() {
@@ -42,7 +42,7 @@ bool beginA() {
 }
 
 bool beginB() {
-    return initializeBus(busB(), SDA_B_PIN, SCL_B_PIN, busBInitialized);
+    return initializeBus(busA(), SDA_A_PIN, SCL_A_PIN, busAInitialized);
 }
 
 bool begin() {

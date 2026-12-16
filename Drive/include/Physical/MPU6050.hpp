@@ -24,7 +24,7 @@ public:
     static constexpr uint8_t defaultAddress = 0x68;
 
     // Checks WHO_AM_I and wakes the chip from sleep.
-    static std::expected<MPU6050<Dev>, esp_err_t> create(Dev dev);
+    static std::expected<MPU6050<Dev>, esp_err_t> create(Dev&& dev);
 
     // Reads accel + gyro in a single burst (default ranges: ±2 g, ±250 °/s).
     std::expected<ImuSample, esp_err_t> read();

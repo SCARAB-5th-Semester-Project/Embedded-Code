@@ -7,6 +7,8 @@
 #include "SharedI2C.h"
 #include "UserInterface.h"
 
+#include "DriveSetup.hpp"
+
 UserInterface ui;
 MicroSDReader sdReader;
 brain::devices::SamM10QArduino gps;
@@ -20,6 +22,14 @@ bool sbusReady = false;
 constexpr int SBUS_RX_GPIO = -1; // Set to the wired SBUS output GPIO to enable reception.
 constexpr char TEST_FILE_PATH[] = "/sd_test.txt";
 constexpr char GPS_FILE_PATH[] = "/gps.txt";
+
+
+void driveTask(void* parameter) {
+    drive::driveSetup();
+
+    vTaskDelete(nullptr);
+}
+
 
 void setup() {
   Serial.begin(115200);
@@ -85,6 +95,14 @@ void setup() {
   if (gpsLogReady) {
     Serial.println("GPS fixes will be timestamped in /gps.txt");
   }
+  BaseType_t result = xTaskCreate(
+          driveTask,           // Task function
+          "DriveSetup",        // Task name
+          64 * 1024,            // Stack size: 64 KB (bytes in ESP-IDF)
+          nullptr,              // Parameters
+          5,                    // Priority
+          nullptr                  // Core 1
+      );
 }
 
 void loop() {

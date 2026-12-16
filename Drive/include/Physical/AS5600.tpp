@@ -6,7 +6,7 @@ namespace drive::physical {
 
 template <RegisterDevice Dev, std::size_t Window>
 std::expected<AS5600<Dev, Window>, esp_err_t> 
-AS5600<Dev, Window>::create(Dev dev) {
+AS5600<Dev, Window>::create(Dev&& dev) {
     uint8_t status = 0;
     if (auto r = dev.readRegisters(regStatus, std::span{&status, 1}); r != ESP_OK) {
         return std::unexpected(r);

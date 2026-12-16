@@ -43,9 +43,11 @@ const uint8_t MOCK_PEER_MAC[] = {
     0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF
 };
 
-void onEspNowReceive(const uint8_t* macAddress,
+void onEspNowReceive(const esp_now_recv_info_t* info,
                      const uint8_t* data,
                      int dataLength) {
+  const uint8_t* macAddress = info->src_addr;
+
   Serial.printf(
       "ESP-NOW received %d bytes from %02X:%02X:%02X:%02X:%02X:%02X\n",
       dataLength,
@@ -57,7 +59,6 @@ void onEspNowReceive(const uint8_t* macAddress,
     Serial.println();
   }
 }
-
 }
 
 bool UserInterface::begin() {
