@@ -44,8 +44,9 @@ In the radio: Telemetry page -> **Discover new sensors** (again after adding a s
 - `sport::appid::` has the IDs checked so far: `Temp1`, `Temp2` (plain numbers), `GpsLatLon`, `GpsAlt`,
   `GpsSpeed`, `GpsCourse`. Any other 16-bit ID works; the radio shows it as an unnamed sensor.
 - The value is a raw 32-bit number. The radio applies the unit and scaling of the ID. For GPS the
-  value has its own packing (latitude/longitude: degrees x 60 x 10000 in 30 bits, bit 30 = longitude,
-  bit 31 = negative). Not included here.
+  value has its own packing (latitude/longitude: degrees x 60 x 10000 in 30 bits, bit 30 = negative,
+  bit 31 = longitude). `sport::value::` has a function for each ID that does the scaling.
+- `clear(slot)` stops sending a slot, so the radio shows it as lost instead of an old number.
 - Use a physical ID that no real sensor on the model uses (13 and 2 are fine for us).
 
 ## Wiring
@@ -61,6 +62,8 @@ The pin is a real GPIO number. Arduino board labels (`D4`) are not GPIO numbers:
 - `service()` disables interrupts on its core for about 2.5 ms per answered poll and busy-waits without
   yielding. Run it in a task **pinned to its own core**, and keep Wi-Fi / ESP-NOW / SD work off that core.
   On core 0 the idle task watchdog would fire.
+- If the core has to be shared, sleep between `service()` calls based on what it returns. `src/Telemetry.cpp`
+  does that next to the Arduino `loop()`.
 - `replyDelayUs` (default 40) worked on the first try on the bench. If a receiver never goes `linked()`,
   try 100..650 (the bench sweep tried 40, 100, 160, 250, 400, 650).
 
@@ -71,8 +74,8 @@ ACCST D16 + Taranis X9D+ (OpenTX 2.2). The receiver switched to polling ID 0x0D 
 (Tmp1/Tmp2) showed up and followed on the radio. The frame bytes in `tests/test_sport.cpp` are from that run.
 
 ## Not verified yet
-- **This ESP-IDF class has not run on a board.** It has only been syntax-checked against stub headers
-  (no warnings); a real ESP-IDF build and a bench run are still open. Check first: `linked()` goes true,
+- **This ESP-IDF class has not run on a board.** It compiles in the root `src` project (ESP32-S3), a bench
+  run is still open. Check first: `linked()` goes true,
   `badWireBits` stays 0.
 - The "nothing to report" frame comes from a protocol description; not tested against the receiver.
 - The Brain's S.Port pin (`SportTx` in `BoardPins.hpp`) is still undecided, and the level shifter on it

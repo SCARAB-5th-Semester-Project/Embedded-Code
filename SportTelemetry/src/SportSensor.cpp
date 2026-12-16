@@ -124,6 +124,11 @@ void Sensor::set(int slot, uint32_t value) {
   slots_[slot].valid.store(true, std::memory_order_release);
 }
 
+void Sensor::clear(int slot) {
+  if (slot < 0 || slot >= nSlots_) return;
+  slots_[slot].valid.store(false, std::memory_order_release);
+}
+
 bool Sensor::linked() const {
   const int64_t last = lastOurPollUs_.load();
   return last != 0 && (esp_timer_get_time() - last) < 100000;
@@ -131,23 +136,24 @@ bool Sensor::linked() const {
 
 Stats Sensor::stats() const { return Stats{polls_.load(), answered_.load(), undecodable_.load(), badBits_.load()}; }
 
-// Round robin over the slots that have a value. Nothing to report yet: the empty frame.
-int Sensor::nextFrame(uint8_t *out) {
+// The next slot in the round that has a value. Nothing to report: the empty frame.
+int Sensor::prepareFrame(uint8_t *out) {
   for (int i = 0; i < nSlots_; i++) {
     const int s = (next_ + i) % nSlots_;
     if (slots_[s].valid.load(std::memory_order_acquire)) {
-      next_ = (s + 1) % nSlots_;
+      preparedSlot_ = s;
       return buildFrame(slots_[s].appId, slots_[s].value.load(std::memory_order_relaxed), out);
     }
   }
+  preparedSlot_ = -1;
   return buildEmptyFrame(out);
 }
 
-void IRAM_ATTR Sensor::service() {
-  if (pin_ == GPIO_NUM_NC) return;
-  // Prepare the reply first, so it is ready the moment our ID comes by. It stays prepared
-  // until we actually send it (polls of other IDs must not use it up).
-  if (frameLen_ == 0) frameLen_ = nextFrame(frame_);
+Poll IRAM_ATTR Sensor::service() {
+  if (pin_ == GPIO_NUM_NC) return Poll::None;
+  // Prepare the reply first, so it is ready the moment our ID comes by. Done on every call, so the
+  // value is fresh. The round only moves on after a reply (polls of other IDs must not use it up).
+  frameLen_ = prepareFrame(frame_);
 
   const uint32_t pin = static_cast<uint32_t>(pin_);
   const uint32_t cps = cyclesPerSec_;
@@ -156,10 +162,10 @@ void IRAM_ATTR Sensor::service() {
   const uint32_t tWait = cycles();
   const uint32_t timeout = usToCc(kWaitForPollUs, cps);
   while (readPin(pin)) {
-    if (cycles() - tWait > timeout) return;
+    if (cycles() - tWait > timeout) return Poll::None;
   }
   while (!readPin(pin)) {
-    if (cycles() - tWait > timeout) return;
+    if (cycles() - tWait > timeout) return Poll::None;
   }
   const uint32_t tMarker = cycles();
 
@@ -203,15 +209,15 @@ void IRAM_ATTR Sensor::service() {
 
   if (!marker || !decoded) {
     undecodable_.fetch_add(1, std::memory_order_relaxed);
-    return;
+    return Poll::Undecodable;
   }
   polls_.fetch_add(1, std::memory_order_relaxed);
-  if (ours) {
-    answered_.fetch_add(1, std::memory_order_relaxed);
-    badBits_.fetch_add(bad, std::memory_order_relaxed);
-    lastOurPollUs_.store(esp_timer_get_time());
-    frameLen_ = 0;  // sent: prepare the next one on the next call
-  }
+  if (!ours) return Poll::Other;
+  answered_.fetch_add(1, std::memory_order_relaxed);
+  badBits_.fetch_add(bad, std::memory_order_relaxed);
+  lastOurPollUs_.store(esp_timer_get_time());
+  if (preparedSlot_ >= 0) next_ = (preparedSlot_ + 1) % nSlots_;
+  return Poll::Answered;
 }
 
 }  // namespace sport

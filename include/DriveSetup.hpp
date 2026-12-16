@@ -18,6 +18,7 @@
 #include "tempConfig.hpp"
 
 #include <memory>
+#include <optional>
 
 namespace drive {
 
@@ -42,7 +43,31 @@ void driveFromStick(float normalized) noexcept;
 void disarm() noexcept;
 // Immediate cut (OTA). Also needs a centred stick afterwards.
 void cutMotor() noexcept;
+
+// The numbers are sent to the radio: 2 = fine, 10 and up = the motor is cut. Don't renumber.
+enum class DriveState : uint8_t {
+    NotReady = 0,
+    CentreStick = 1,
+    Armed = 2,
+    TooSteep = 10,
+    Stalled = 11,
+    EncoderLost = 12,
+    MotorDriver = 13,
+    EmergencyStop = 14,
+    WrongDirection = 15,
+};
+DriveState driveState() noexcept;
 // Short text for the status line: "armed", "centre the stick", "fault: encoder lost", ...
 const char* driveStatusText() noexcept;
+
+// Live readings. Empty = no fresh measurement, never an old or made-up one.
+struct DriveReadings {
+    DriveState state = DriveState::NotReady;
+    std::optional<float> rpm;       // + = forward
+    std::optional<float> dutyPct;   // motor power, -100..100
+    std::optional<float> tiltDeg;   // from level, ~1.3 s average
+    std::optional<Vector3> accelG;  // calibrated
+};
+DriveReadings driveReadings();
 
 } // namespace drive

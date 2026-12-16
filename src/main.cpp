@@ -5,6 +5,7 @@
 #include "SamM10QArduino.h"
 #include "SbusInput.h"
 #include "SharedI2C.h"
+#include "Telemetry.h"
 #include "UserInterface.h"
 
 #include "DriveSetup.hpp"
@@ -17,6 +18,7 @@ UserInterface ui;
 MicroSDReader sdReader;
 brain::devices::SamM10QArduino gps;
 SbusInput sbusInput;
+Telemetry telemetry;
 bool uiReady = false;
 bool sdReady = false;
 bool gpsReady = false;
@@ -31,6 +33,8 @@ constexpr char TEST_FILE_PATH[] = "/sd_test.txt";
 constexpr char GPS_FILE_PATH[] = "/gps.txt";
 constexpr char SBUS_FILE_PATH[] = "/sbus.txt";
 constexpr uint32_t SBUS_LOG_INTERVAL_MS = 100;
+constexpr uint32_t TELEMETRY_INTERVAL_MS = 50;
+constexpr uint32_t GPS_MAX_AGE_MS = 3000; // the GPS reports once a second
 
 
 void driveTask(void* parameter) {
@@ -127,6 +131,12 @@ void setup() {
     }
   }
 
+  if (tempConfig::SPORT_GPIO < 0) {
+    Serial.println("Telemetry off: set SPORT_GPIO in tempConfig.hpp when the Smart Port is wired");
+  } else if (telemetry.begin(tempConfig::SPORT_GPIO, GPS_ENABLED)) {
+    Serial.println("Telemetry ready");
+  }
+
   if (GPS_ENABLED && gpsLogReady) {
     Serial.println("GPS fixes will be timestamped in /gps.txt");
   }
@@ -159,6 +169,8 @@ void loop() {
   static uint32_t lastSbusLogMs = 0;
   static uint32_t lastSbusLogErrorMs = 0;
   static uint32_t lastStatusMs = 0;
+  static uint32_t lastTelemetryMs = 0;
+  static uint32_t lastGpsUpdateMs = 0;
   const uint32_t now = millis();
 
   if (uiReady) {
@@ -216,6 +228,8 @@ void loop() {
       Serial.println("SAM-M10Q I2C read failed");
     } else if (result == brain::devices::GpsPollResult::Updated) {
       const brain::devices::GpsFix& fix = gps.fix();
+      lastGpsUpdateMs = now;
+      telemetry.updateGps(fix);
       if (gpsLogReady && fix.valid && now - lastGpsLogMs >= 1000) {
         char entry[128];
         const int length = std::snprintf(
@@ -237,6 +251,14 @@ void loop() {
           lastGpsLogMs = now;
         }
       }
+    }
+  }
+
+  if (telemetry.started() && now - lastTelemetryMs >= TELEMETRY_INTERVAL_MS) {
+    lastTelemetryMs = now;
+    telemetry.update(drive::driveReadings());
+    if (now - lastGpsUpdateMs > GPS_MAX_AGE_MS) {
+      telemetry.clearGps();
     }
   }
 
@@ -271,6 +293,15 @@ void loop() {
       Serial.println("SBUS not wired");
     }
     Serial.printf("DRIVE %s\n", drive::driveStatusText());
+    if (telemetry.started()) {
+      const sport::Stats s = telemetry.stats();
+      Serial.printf("SPORT %s | polls %u answered %u undecodable %u badbits %u\n",
+                    telemetry.linked() ? "linked" : "not linked",
+                    static_cast<unsigned int>(s.polls),
+                    static_cast<unsigned int>(s.answered),
+                    static_cast<unsigned int>(s.undecodable),
+                    static_cast<unsigned int>(s.badWireBits));
+    }
   }
 
   delay(5);

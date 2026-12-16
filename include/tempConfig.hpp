@@ -16,6 +16,10 @@ namespace tempConfig {
     constexpr uint8_t MOTOR_DIR_PIN = 6;
     constexpr uint8_t MOTOR_THROTTLE_CHANNEL = 2;
 
+    // Smart Port signal wire of the RX8R-Pro (telemetry to the radio). A GPIO number, not a board label.
+    // -1 = not wired yet, telemetry stays off.
+    constexpr int SPORT_GPIO = -1;
+
     constexpr auto ENCODER_DELAY = 20ms;
     constexpr auto ACCEL_DELAY = 20ms;
 

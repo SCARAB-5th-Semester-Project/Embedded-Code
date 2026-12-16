@@ -31,12 +31,22 @@ uint32_t lastStickMs = 0;
 
 // Angle between the chassis and level, from where gravity points. Uses the average of the buffered
 // samples (64 x 20 ms), so bumps and acceleration mostly cancel out.
-void checkTilt() {
+std::optional<float> tiltDeg() {
     const auto avg = singleton::Accelerometer->average();
-    if (!avg) return;
+    if (!avg) return std::nullopt;
     const Vector3& a = avg->accel_g;
-    const float tiltDeg = std::atan2(std::hypot(a.x, a.y), a.z) * 57.2957795f;
-    singleton::State.gyroSlopeCheck(tiltDeg);
+    return std::atan2(std::hypot(a.x, a.y), a.z) * 57.2957795f;
+}
+
+void checkTilt() {
+    if (const auto tilt = tiltDeg()) singleton::State.gyroSlopeCheck(*tilt);
+}
+
+// The sensors keep their last value after they stop answering, so check how old it is.
+template <typename Sensor>
+bool isFresh(const Sensor& sensor) {
+    const auto updated = sensor.lastUpdate();
+    return updated && config::timeouts::Clock::now() - *updated <= config::motor::ENCODER_MAX_AGE;
 }
 
 bool SensorSetup() {
@@ -220,18 +230,47 @@ void driveFromStick(float normalized) noexcept {
     singleton::Motor->setSpeed(normalized);
 }
 
-const char* driveStatusText() noexcept {
-    if (!driveReady()) return "not ready";
-    if (singleton::State.getDriveStatus().health >= DriveHealth::ERROR) return "cut: too steep";
+DriveState driveState() noexcept {
+    if (!driveReady()) return DriveState::NotReady;
+    if (singleton::State.getDriveStatus().health >= DriveHealth::ERROR) return DriveState::TooSteep;
     switch (singleton::Motor->fault()) {
         case control::MotorFault::None:           break;
-        case control::MotorFault::Stalled:        return "fault: stalled";
-        case control::MotorFault::EncoderFailure: return "fault: encoder lost";
-        case control::MotorFault::DriverFailure:  return "fault: motor driver";
-        case control::MotorFault::EmergencyStop:  return "fault: emergency stop";
-        case control::MotorFault::WrongDirection: return "fault: wheel turns the wrong way";
+        case control::MotorFault::Stalled:        return DriveState::Stalled;
+        case control::MotorFault::EncoderFailure: return DriveState::EncoderLost;
+        case control::MotorFault::DriverFailure:  return DriveState::MotorDriver;
+        case control::MotorFault::EmergencyStop:  return DriveState::EmergencyStop;
+        case control::MotorFault::WrongDirection: return DriveState::WrongDirection;
     }
-    return armed ? "armed" : "centre the stick";
+    return armed ? DriveState::Armed : DriveState::CentreStick;
+}
+
+const char* driveStatusText() noexcept {
+    switch (driveState()) {
+        case DriveState::NotReady:       return "not ready";
+        case DriveState::CentreStick:    return "centre the stick";
+        case DriveState::Armed:          return "armed";
+        case DriveState::TooSteep:       return "cut: too steep";
+        case DriveState::Stalled:        return "fault: stalled";
+        case DriveState::EncoderLost:    return "fault: encoder lost";
+        case DriveState::MotorDriver:    return "fault: motor driver";
+        case DriveState::EmergencyStop:  return "fault: emergency stop";
+        case DriveState::WrongDirection: return "fault: wheel turns the wrong way";
+    }
+    return "unknown";
+}
+
+DriveReadings driveReadings() {
+    DriveReadings r;
+    r.state = driveState();
+    if (!driveReady()) return r;
+
+    r.dutyPct = singleton::Motor->duty() * 100.0f;
+    if (isFresh(*singleton::Encoder)) r.rpm = singleton::Motor->measuredRpm();
+    if (isFresh(*singleton::Accelerometer)) {
+        r.tiltDeg = tiltDeg();
+        if (const auto sample = singleton::Accelerometer->latest()) r.accelG = sample->accel_g;
+    }
+    return r;
 }
 
 } // namespace drive

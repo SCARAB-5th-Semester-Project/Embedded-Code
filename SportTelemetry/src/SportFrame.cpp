@@ -1,5 +1,7 @@
 #include "SportFrame.h"
 
+#include <math.h>
+
 namespace sport {
 
 static const uint8_t kPollIdTable[kPhysicalIds] = {
@@ -47,5 +49,27 @@ int buildEmptyFrame(uint8_t *out) {
   out[7] = 0xFF;
   return 8;
 }
+
+namespace value {
+
+static uint32_t rounded(double v) { return static_cast<uint32_t>(static_cast<int32_t>(lround(v))); }
+
+// Size in 1/10000 minute in bits 0..29, bit 30 = south / west, bit 31 = longitude
+static uint32_t coordinate(double deg, bool longitude) {
+  uint32_t v = static_cast<uint32_t>(lround(fabs(deg) * 60.0 * 10000.0)) & 0x3FFFFFFFu;
+  if (deg < 0) v |= 1u << 30;
+  if (longitude) v |= 1u << 31;
+  return v;
+}
+
+uint32_t whole(float v) { return rounded(v); }
+uint32_t accel(float g) { return rounded(g * 100.0); }
+uint32_t gpsLat(double deg) { return coordinate(deg, false); }
+uint32_t gpsLon(double deg) { return coordinate(deg, true); }
+uint32_t gpsAlt(float metres) { return rounded(metres * 100.0); }
+uint32_t gpsSpeed(float metresPerSecond) { return rounded(metresPerSecond * 1.943844 * 1000.0); }  // knots * 1000
+uint32_t gpsCourse(float deg) { return rounded(deg * 100.0); }
+
+}  // namespace value
 
 }  // namespace sport

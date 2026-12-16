@@ -10,6 +10,14 @@ static void check(const char *name, bool ok) {
   printf("%s %s\n", ok ? "ok  " : "FAIL", name);
   if (!ok) failures++;
 }
+// What the radio does with a GpsLatLon value (OpenTX 2.2, frsky_sport.cpp): micro-degrees + which one
+static bool radioGps(uint32_t data, int32_t &microDeg) {
+  microDeg = static_cast<int32_t>(data & 0x3fffffff);
+  if (data & (1u << 30)) microDeg = -microDeg;
+  microDeg = (microDeg * 5) / 3;
+  return (data & (1u << 31)) != 0;  // true = longitude
+}
+static bool near(int32_t a, int32_t b) { return a - b <= 2 && b - a <= 2; }
 static bool same(const uint8_t *a, int na, const uint8_t *b, int nb) { return na == nb && memcmp(a, b, na) == 0; }
 
 int main() {
@@ -58,6 +66,19 @@ int main() {
   n = sport::buildEmptyFrame(out);
   const uint8_t empty[] = {0, 0, 0, 0, 0, 0, 0, 0xFF};
   check("empty frame", same(out, n, empty, 8));
+
+  // value scaling
+  namespace v = sport::value;
+  check("rpm rounds, keeps sign", v::whole(31.6f) == 32u && v::whole(-31.6f) == static_cast<uint32_t>(-32));
+  check("accel g * 100", v::accel(0.98f) == 98u && v::accel(-1.5f) == static_cast<uint32_t>(-150));
+  check("lat matches the bench capture", v::gpsLat(33000095.0 / 600000.0) == 33000095u);
+  check("altitude cm, speed knots * 1000, course * 100",
+        v::gpsAlt(19.55f) == 1955u && v::gpsSpeed(1.0f) == 1944u && v::gpsCourse(271.5f) == 27150u);
+  int32_t md;
+  check("radio reads north", !radioGps(v::gpsLat(54.913), md) && near(md, 54913000));
+  check("radio reads south", !radioGps(v::gpsLat(-33.8568), md) && near(md, -33856800));
+  check("radio reads east", radioGps(v::gpsLon(9.792), md) && near(md, 9792000));
+  check("radio reads west", radioGps(v::gpsLon(-179.9999), md) && near(md, -179999900));
 
   printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
   return failures ? 1 : 0;

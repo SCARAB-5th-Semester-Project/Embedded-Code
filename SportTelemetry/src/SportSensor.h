@@ -37,9 +37,17 @@ struct Stats {
   uint32_t badWireBits;  // bits where the wire did not show the level we drove (should stay 0)
 };
 
+// What one service() call did
+enum class Poll : uint8_t {
+  None,         // no poll within ~15 ms: receiver off or not wired
+  Undecodable,  // something on the wire, but not a valid poll
+  Other,        // a poll for another sensor
+  Answered,     // our poll, answered
+};
+
 class Sensor {
  public:
-  static constexpr int kMaxSlots = 8;
+  static constexpr int kMaxSlots = 16;
 
   Sensor() = default;
   Sensor(const Sensor &) = delete;
@@ -57,9 +65,15 @@ class Sensor {
   // Until at least one slot has a value we answer with the "nothing to report" frame.
   void set(int slot, uint32_t value);
 
+  // Stop sending a slot until the next set(), for when the value is no longer known. The radio then
+  // shows the sensor as lost instead of an old number.
+  void clear(int slot);
+
   // Waits for the next poll and answers it if it is ours. Call it in a loop from its own task.
-  // Returns after the poll was handled, or after ~15 ms if there was no poll (radio off).
-  void service();
+  // Returns after the poll was handled, or after ~15 ms if there was no poll (receiver off).
+  // It never sleeps by itself. To share the core, sleep between calls based on the result: the next
+  // poll is ~12 ms after the previous one (see src/Telemetry.cpp).
+  Poll service();
 
   // True if the receiver polled our ID in the last 100 ms, i.e. it has accepted us as a sensor
   // (an unknown ID is only polled about every 336 ms).
@@ -74,7 +88,7 @@ class Sensor {
     std::atomic<bool> valid{false};
   };
 
-  int nextFrame(uint8_t *out);
+  int prepareFrame(uint8_t *out);
 
   gpio_num_t pin_ = GPIO_NUM_NC;
   uint8_t pollId_ = 0;
@@ -84,10 +98,11 @@ class Sensor {
 
   Slot slots_[kMaxSlots];
   int nSlots_ = 0;
-  int next_ = 0;
+  int next_ = 0;         // first slot to try for the next reply
+  int preparedSlot_ = -1; // slot in frame_, -1 = the empty frame
 
   uint8_t frame_[kMaxFrameBytes];  // the reply prepared for the next poll of our ID
-  int frameLen_ = 0;               // 0 = nothing prepared yet
+  int frameLen_ = 0;
 
   std::atomic<uint32_t> polls_{0}, answered_{0}, undecodable_{0}, badBits_{0};
   std::atomic<int64_t> lastOurPollUs_{0};

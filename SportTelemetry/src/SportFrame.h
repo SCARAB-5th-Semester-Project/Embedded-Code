@@ -22,11 +22,29 @@ constexpr uint8_t kDataFrame     = 0x10; // type byte of a normal data frame
 namespace appid {
 constexpr uint16_t Temp1     = 0x0400;   // plain number shown as Tmp1
 constexpr uint16_t Temp2     = 0x0410;   // plain number shown as Tmp2
-constexpr uint16_t GpsLatLon = 0x0800;   // latitude and longitude use the same ID (bit 30 tells which)
+constexpr uint16_t Rpm       = 0x0500;   // whole rpm, signed
+constexpr uint16_t AccX      = 0x0700;   // g * 100, signed
+constexpr uint16_t AccY      = 0x0710;
+constexpr uint16_t AccZ      = 0x0720;
+constexpr uint16_t GpsLatLon = 0x0800;   // latitude and longitude use the same ID (bit 31 tells which)
 constexpr uint16_t GpsAlt    = 0x0820;   // centimetres
 constexpr uint16_t GpsSpeed  = 0x0830;   // knots * 1000
 constexpr uint16_t GpsCourse = 0x0840;   // degrees * 100
+constexpr uint16_t Custom    = 0x5100;   // 0x5100..0x52FF: free for own sensors. The radio knows no name,
+                                         // unit or decimals for these, so send whole numbers.
 }  // namespace appid
+
+// Real-world value -> the 32-bit number the radio expects for that ID. The scaling is the one in the
+// OpenTX 2.2 source (radio/src/telemetry/frsky_sport.cpp). Pass finite numbers only.
+namespace value {
+uint32_t whole(float v);              // Rpm, Custom
+uint32_t accel(float g);              // AccX / AccY / AccZ
+uint32_t gpsLat(double deg);          // + north. Both use GpsLatLon
+uint32_t gpsLon(double deg);          // + east
+uint32_t gpsAlt(float metres);
+uint32_t gpsSpeed(float metresPerSecond);
+uint32_t gpsCourse(float deg);        // 0..360
+}  // namespace value
 
 // Poll ID byte on the wire for physical ID 0..27 (e.g. 13 -> 0x0D, 2 -> 0x22). 0xFF if out of range.
 uint8_t pollId(int physicalId);
