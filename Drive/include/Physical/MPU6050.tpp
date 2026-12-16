@@ -6,7 +6,7 @@ namespace drive::physical {
 // care, a static function
 template <RegisterDevice Dev>
 std::expected<MPU6050<Dev>, esp_err_t>
-MPU6050<Dev>::create(Dev dev) {
+MPU6050<Dev>::create(Dev&& dev) {
     uint8_t id = 0;
     esp_err_t e = dev.readRegisters(regWhoAmI, std::span{&id, 1});
     if (e != ESP_OK) {

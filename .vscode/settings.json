@@ -1,3 +1,4 @@
 {
-    "cmake.sourceDirectory": "C:/Users/Marcel/Desktop/Embedded-Code/Brain"
+    "cmake.sourceDirectory": "C:/Users/Marcel/Desktop/Embedded-Code/Brain",
+    "cmake.ignoreCMakeListsMissing": true
 }

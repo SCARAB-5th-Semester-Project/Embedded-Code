@@ -7,6 +7,12 @@
 #include "SharedI2C.h"
 #include "UserInterface.h"
 
+#include "DriveSetup.hpp"
+
+#include <WiFi.h>
+#include <ArduinoOTA.h>
+#include <WiFiType.h>
+
 UserInterface ui;
 MicroSDReader sdReader;
 brain::devices::SamM10QArduino gps;
@@ -25,9 +31,24 @@ constexpr char GPS_FILE_PATH[] = "/gps.txt";
 constexpr char SBUS_FILE_PATH[] = "/sbus.txt";
 constexpr uint32_t SBUS_LOG_INTERVAL_MS = 100;
 
+
+void driveTask(void* parameter) {
+    drive::driveSetup();
+
+    vTaskDelete(nullptr);
+}
+
+
 void setup() {
+  WiFi.mode(WIFI_STA);
+  WiFi.begin("SSID", "PASSWORD");
+  while (WiFi.status() != WL_CONNECTED) delay(500);
+  ArduinoOTA.setHostname("esp32s3-dev");
+  ArduinoOTA.setPassword("clanker");   // recommended
+  ArduinoOTA.begin();
+
+
   Serial.begin(115200);
-  delay(3000);
   Serial.println("Starting main MCU modules");
 
   const bool busAReady = SharedI2C::beginA();
@@ -102,9 +123,18 @@ void setup() {
   if (sbusLogReady) {
     Serial.println("SBUS channel data will be timestamped in /sbus.txt");
   }
+  BaseType_t result = xTaskCreate(
+          driveTask,           // Task function
+          "DriveSetup",        // Task name
+          64 * 1024,            // Stack size: 64 KB (bytes in ESP-IDF)
+          nullptr,              // Parameters
+          5,                    // Priority
+          nullptr                  // Core 1
+      );
 }
 
 void loop() {
+  ArduinoOTA.handle(); 
   static uint32_t lastGpsPollMs = 0;
   static uint32_t lastGpsLogMs = 0;
   static uint32_t lastGpsErrorMs = 0;
@@ -118,6 +148,14 @@ void loop() {
   }
 
   const bool sbusFrameUpdated = sbusReady && sbusInput.update();
+  if (drive::driveReady()) {
+    if (sbusReady && sbusInput.connected()) {
+      drive::setMotorSpeed(sbusInput.axis(tempConfig::MOTOR_THROTTLE_CHANNEL));
+    } else {
+      drive::stopMotor();
+    }
+  }
+
   if (sbusFrameUpdated && sbusLogReady &&
       now - lastSbusLogMs >= SBUS_LOG_INTERVAL_MS) {
     lastSbusLogMs = now;

@@ -27,7 +27,7 @@ public:
     static constexpr uint8_t defaultAddress = 0x36; // fixed, not configurable
 
     // Checks that a magnet is detected (STATUS.MD).
-    static std::expected<AS5600<Dev, Window>, esp_err_t> create(Dev dev);
+    static std::expected<AS5600<Dev, Window>, esp_err_t> create(Dev&& dev);
 
     // Reads the raw angle, returns revolutions in [0, 1).
     std::expected<float, esp_err_t> readTurns();

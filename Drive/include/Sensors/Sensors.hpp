@@ -3,6 +3,8 @@
 #include <chrono>
 #include <cstddef>
 #include <expected>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <utility>
 
@@ -85,11 +87,17 @@ public:
     esp_err_t calibrate(Store& store, const Options& opts);
 
     // --- reading ---
-    [[nodiscard]] std::optional<Sample> latest() const noexcept { return buffer_.latest(); }
+    [[nodiscard]] std::optional<Sample> latest() const {
+        std::lock_guard<std::mutex> lock(*bufferMutex_);
+        return buffer_.latest();
+    }
     [[nodiscard]] const Sample& operator[](std::size_t age) const noexcept { return buffer_[age]; }
     [[nodiscard]] const RingBuffer<Sample, N>& buffer() const noexcept { return buffer_; }
-    [[nodiscard]] std::size_t size() const noexcept { return buffer_.size(); }
-    [[nodiscard]] std::optional<Sample> average() const noexcept;
+    [[nodiscard]] std::size_t size() const {
+        std::lock_guard<std::mutex> lock(*bufferMutex_);
+        return buffer_.size();
+    }
+    [[nodiscard]] std::optional<Sample> average() const;
 
     [[nodiscard]] bool calibrated() const noexcept { return calibrated_; }
     [[nodiscard]] const Sample& offset() const noexcept { return offset_; }
@@ -99,6 +107,7 @@ private:
 
     Dev dev_;
     RingBuffer<Sample, N> buffer_;
+    std::unique_ptr<std::mutex> bufferMutex_ = std::make_unique<std::mutex>();
     Sample offset_{};
     bool calibrated_ = false;
 };

@@ -47,7 +47,10 @@ template <typename Dev, Averageable Sample, std::size_t N, typename Reader>
 esp_err_t Sensor<Dev, Sample, N, Reader>::update() {
     auto raw = Reader::read(dev_);
     if (!raw) return raw.error();
-    buffer_.push(*raw - offset_);
+    {
+        std::lock_guard<std::mutex> lock(*bufferMutex_);
+        buffer_.push(*raw - offset_);
+    }
     return ESP_OK;
 }
 
@@ -79,7 +82,10 @@ esp_err_t Sensor<Dev, Sample, N, Reader>::calibrate(Store& store, const Options&
     ESP_LOGI("Calibration", "3");
     offset_ = off;
     calibrated_ = true;
-    buffer_.clear();   // old samples used the old offset
+    {
+        std::lock_guard<std::mutex> lock(*bufferMutex_);
+        buffer_.clear();   // old samples used the old offset
+    }
     return ESP_OK;
 }
 
@@ -87,7 +93,8 @@ template <typename Dev, Averageable Sample, std::size_t N, typename Reader>
     requires requires(Dev& d) {
         { Reader::read(d) } -> std::same_as<std::expected<Sample, esp_err_t>>;
     }
-std::optional<Sample> Sensor<Dev, Sample, N, Reader>::average() const noexcept {
+std::optional<Sample> Sensor<Dev, Sample, N, Reader>::average() const {
+    std::lock_guard<std::mutex> lock(*bufferMutex_);
     if (buffer_.empty()) return std::nullopt;
     Sample sum{};
     for (std::size_t i = 0; i < buffer_.size(); ++i) sum = sum + buffer_[i];
