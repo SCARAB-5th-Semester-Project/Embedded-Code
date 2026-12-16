@@ -1,6 +1,6 @@
 #pragma once
 
-#include "comms/Messages.hpp"
+#include "Comms/Messages.hpp"
 #include "MotorController.hpp"
 #include "ControlState.hpp"
 #include "SensorController.hpp"

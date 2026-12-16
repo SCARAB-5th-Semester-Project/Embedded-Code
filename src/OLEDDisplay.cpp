@@ -33,7 +33,7 @@ void OLEDDisplay::drawSetupStatus(bool isMaster,
 
 void OLEDDisplay::drawScreen1() {
   display_.clearBuffer();
-  display_.setFont(u8g2_font_t0_16_tr);
+  display_.setFont(u8g2_font_t0_16_tf); // _tf has the degree sign, _tr doesn't
   display_.drawUTF8(2, 14, "Main: 30°C");
   display_.drawUTF8(2, 30, "Drive: 34°C");
   display_.sendBuffer();
@@ -53,7 +53,7 @@ void OLEDDisplay::drawScreen2(bool isMaster,
 
 void OLEDDisplay::drawScreen3() {
   display_.clearBuffer();
-  display_.setFont(u8g2_font_t0_16_tr);
+  display_.setFont(u8g2_font_t0_16_tf);
   display_.drawStr(2, 14, "SoC: 100%");
   display_.drawUTF8(2, 30, "Battery: 28°C");
   display_.sendBuffer();

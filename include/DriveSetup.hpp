@@ -35,4 +35,14 @@ bool driveReady() noexcept;
 void setMotorSpeed(float normalized) noexcept;
 void stopMotor() noexcept;
 
+// Stick -> motor, with a safety gate: see ARM_CENTRE_MS in tempConfig.hpp. Centring the stick also
+// clears a motor fault. Call every loop() while the signal is good, from one task only.
+void driveFromStick(float normalized) noexcept;
+// Signal lost: eased stop, and the stick has to be centred again before driving.
+void disarm() noexcept;
+// Immediate cut (OTA). Also needs a centred stick afterwards.
+void cutMotor() noexcept;
+// Short text for the status line: "armed", "centre the stick", "fault: encoder lost", ...
+const char* driveStatusText() noexcept;
+
 } // namespace drive

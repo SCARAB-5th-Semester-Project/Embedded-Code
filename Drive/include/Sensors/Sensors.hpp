@@ -91,6 +91,13 @@ public:
         std::lock_guard<std::mutex> lock(*bufferMutex_);
         return buffer_.latest();
     }
+    // When the newest sample was taken, nullopt if there is none. latest() keeps returning the last
+    // value after the device stops answering, so anything safety-related has to check this too.
+    [[nodiscard]] std::optional<config::timeouts::TimePoint> lastUpdate() const {
+        std::lock_guard<std::mutex> lock(*bufferMutex_);
+        if (buffer_.empty()) return std::nullopt;
+        return lastUpdate_;
+    }
     [[nodiscard]] const Sample& operator[](std::size_t age) const noexcept { return buffer_[age]; }
     [[nodiscard]] const RingBuffer<Sample, N>& buffer() const noexcept { return buffer_; }
     [[nodiscard]] std::size_t size() const {
@@ -108,6 +115,7 @@ private:
     Dev dev_;
     RingBuffer<Sample, N> buffer_;
     std::unique_ptr<std::mutex> bufferMutex_ = std::make_unique<std::mutex>();
+    config::timeouts::TimePoint lastUpdate_{}; // guarded by bufferMutex_
     Sample offset_{};
     bool calibrated_ = false;
 };

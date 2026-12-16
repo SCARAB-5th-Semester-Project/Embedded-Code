@@ -127,7 +127,9 @@ void UserInterface::ModuleSetup() {
       (MASTER_SLAVE_MASK | LEFT_RIGHT_MASK | CALIBRATION_MASK);
 
   if (setupSwitches == lastSetupSwitches) {
-    ++setupSwitchSamples;
+    if (setupSwitchSamples < 3) { // stop at 3, otherwise it wraps around at 256
+      ++setupSwitchSamples;
+    }
   } else {
     lastSetupSwitches = setupSwitches;
     setupSwitchSamples = 1;
@@ -299,7 +301,11 @@ void UserInterface::espNowSetup() {
   setRgbLed(false, false, true);
 
   WiFi.mode(WIFI_MODE_STA);
-  WiFi.disconnect();
+  if (WiFi.status() != WL_CONNECTED) {
+    // Stops the search for the access point: it hops channels, which breaks ESP-NOW.
+    // When already connected, stay connected: OTA needs it.
+    WiFi.disconnect();
+  }
 
   esp_err_t result = esp_now_init();
   if (result != ESP_OK) {

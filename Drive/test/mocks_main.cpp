@@ -18,13 +18,14 @@
 
 #include "DriveHandler.hpp"
 
-#include "comms/CommsController.hpp"
-#include "comms/Messages.hpp"
-#include "comms/UartComm.hpp"
+#include "Comms/CommsController.hpp"
+#include "Comms/Messages.hpp"
+#include "Comms/UartComm.hpp"
 #include "task.hpp"  // espp
 #include "Mocks/InMemoryRd.hpp"
 
 #include "Calibration.hpp"
+#include "nvs_flash.h"
 
 
 using namespace drive;
@@ -81,9 +82,10 @@ extern "C" void app_main() {
     test::InMemoryRd rd3;
 
     auto lm = drive::physical::LM75A<test::InMemoryRd>::create(rd1);
-    auto mpu = drive::physical::MPU6050<test::InMemoryRd>::create(rd2);
-    auto as = drive::physical::AS5600<test::InMemoryRd>::create(rd3);
+    auto mpu = drive::physical::MPU6050<test::InMemoryRd>::create(std::move(rd2));
+    auto as = drive::physical::AS5600<test::InMemoryRd>::create(std::move(rd3));
 
+    ESP_ERROR_CHECK(nvs_flash_init());
     auto bs = drive::sensors::NvsBlobStore::create("drive");
 
 
@@ -128,7 +130,8 @@ extern "C" void app_main() {
         *accelerometer,
         *rpmMeter
     );
-    
+    sensors.start(); // the motor controller cuts out without fresh encoder samples
+
     auto& comms = startComms(state, **motors, sensors);
 
     gComms = &comms;

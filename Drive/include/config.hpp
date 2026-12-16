@@ -18,6 +18,7 @@ namespace drive::config {
         constexpr float MOTOR_TEMP_MAX_C = 80.0f; // Maximum temperature for the motors in Celsius, beyond this the motor will cut off and throw error
 
         constexpr float GYRO_SLOPE_MAX_D = 35.0f; // Maximum slope for the gyro in degrees, beyond this the robot will throw error
+        constexpr float GYRO_SLOPE_CLEAR_D = 30.0f; // Back under this the slope error clears (gap stops it flickering at the limit)
         
         // Too much current and too low speed means the motor is stuck, TODO: get actual numbers
         constexpr float MOTOR_CURRENT_STUCK_A = 15.0f; // Current threshold for detecting a stuck motor in Amperes
@@ -98,6 +99,16 @@ namespace drive::config {
         constexpr float MAX_DUTY_SLEW_PER_S = 2.0f;     // 0 -> full takes 0.5 s
         constexpr float RPM_FILTER_ALPHA = 0.3f;        // 1 = no filtering
         constexpr float STALL_DUTY = 0.35f;             // fallback stall detection (no current sensor)
+        constexpr float STALL_RPM = 1.0f;               // slower than this at STALL_DUTY = not turning (encoder noise is ~0.1-0.2 RPM)
+
+        // --- safety cut-offs ---
+        using namespace std::chrono_literals;
+        constexpr auto STALL_TIMEOUT = 2000ms;          // stalled for this long => fault
+        constexpr auto COMMAND_TIMEOUT = 250ms;         // no new setpoint for this long => eased stop
+        constexpr auto ENCODER_MAX_AGE = 200ms;         // newest encoder sample older than this => encoder lost
+        constexpr float WRONG_DIR_DUTY = 0.10f;         // wheel turning against the duty...
+        constexpr float WRONG_DIR_RPM = 5.0f;           // ...faster than this...
+        constexpr auto WRONG_DIR_TIMEOUT = 1000ms;      // ...for this long => fault (swapped motor wires / encoder DIR)
     }
 
     // IMU + encoder fusion defaults (see MotionEstimatorConfig / MotorControllerConfig)

@@ -17,9 +17,9 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
-#include "comms/CommsController.hpp"
-#include "comms/Messages.hpp"
-#include "comms/UartComm.hpp"
+#include "Comms/CommsController.hpp"
+#include "Comms/Messages.hpp"
+#include "Comms/UartComm.hpp"
 
 using namespace drive;
 using namespace std::chrono_literals;

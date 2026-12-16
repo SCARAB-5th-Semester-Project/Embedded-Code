@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <cstring>
 
-#include "comms/Crc16.hpp"
+#include "Comms/Crc16.hpp"
 
 namespace drive::comms {
 

@@ -17,9 +17,9 @@
 #include <thread>
 
 #include "DriveHandler.hpp"
-#include "comms/CommsController.hpp"
-#include "comms/Messages.hpp"
-#include "comms/UartComm.hpp"
+#include "Comms/CommsController.hpp"
+#include "Comms/Messages.hpp"
+#include "Comms/UartComm.hpp"
 #include "task.hpp"  // espp
 
 #include "nvs_flash.h"
@@ -94,7 +94,10 @@ extern "C" void app_main() {
         ESP_LOGE(TAG, "Failed to create MPU6050 device: %d", mpu.error());
         return;
     }
-    nvs_flash_init();
+    if (esp_err_t err = nvs_flash_init(); err != ESP_OK) {
+        ESP_LOGE(TAG, "NVS init failed: %s", esp_err_to_name(err));
+        return;
+    }
     auto bs = drive::sensors::NvsBlobStore::create("drive");
     if (!bs) {
         ESP_LOGE(TAG, "Failed to create NVS blob store: %s", esp_err_to_name(bs.error()));

@@ -50,6 +50,7 @@ esp_err_t Sensor<Dev, Sample, N, Reader>::update() {
     {
         std::lock_guard<std::mutex> lock(*bufferMutex_);
         buffer_.push(*raw - offset_);
+        lastUpdate_ = config::timeouts::Clock::now();
     }
     return ESP_OK;
 }

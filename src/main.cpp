@@ -23,6 +23,7 @@ bool gpsReady = false;
 bool gpsLogReady = false;
 bool sbusReady = false;
 bool sbusLogReady = false;
+bool otaReady = false;
 
 constexpr int SBUS_RX_GPIO = 4; // Connect the receiver's SBUS output to GPIO4.
 constexpr bool GPS_ENABLED = false; // Disable GPS while testing the receiver.
@@ -39,17 +40,26 @@ void driveTask(void* parameter) {
 }
 
 
-void setup() {
-  WiFi.mode(WIFI_STA);
-  WiFi.begin("SSID", "PASSWORD");
-  while (WiFi.status() != WL_CONNECTED) delay(500);
+// Called from loop() once WiFi is up, so a missing network never blocks the rest.
+void startOta() {
   ArduinoOTA.setHostname("esp32s3-dev");
   ArduinoOTA.setPassword("clanker");   // recommended
+  ArduinoOTA.onStart([]() {
+    drive::cutMotor(); // loop() is blocked during the whole upload
+    Serial.println("OTA update started, motor cut");
+  });
   ArduinoOTA.begin();
+  otaReady = true;
+  Serial.printf("OTA ready at %s\n", WiFi.localIP().toString().c_str());
+}
 
 
+void setup() {
   Serial.begin(115200);
   Serial.println("Starting main MCU modules");
+
+  WiFi.mode(WIFI_STA);
+  WiFi.begin("SSID", "PASSWORD"); // connects in the background
 
   const bool busAReady = SharedI2C::beginA();
   if (!busAReady) {
@@ -129,12 +139,20 @@ void setup() {
           64 * 1024,            // Stack size: 64 KB (bytes in ESP-IDF)
           nullptr,              // Parameters
           5,                    // Priority
-          nullptr                  // Core 1
+          nullptr                  // Task handle, not needed
       );
+  if (result != pdPASS) {
+    Serial.println("Failed to create drive setup task; motor unavailable");
+  }
 }
 
 void loop() {
-  ArduinoOTA.handle(); 
+  if (!otaReady && WiFi.status() == WL_CONNECTED) {
+    startOta();
+  }
+  if (otaReady) {
+    ArduinoOTA.handle();
+  }
   static uint32_t lastGpsPollMs = 0;
   static uint32_t lastGpsLogMs = 0;
   static uint32_t lastGpsErrorMs = 0;
@@ -150,9 +168,9 @@ void loop() {
   const bool sbusFrameUpdated = sbusReady && sbusInput.update();
   if (drive::driveReady()) {
     if (sbusReady && sbusInput.connected()) {
-      drive::setMotorSpeed(sbusInput.axis(tempConfig::MOTOR_THROTTLE_CHANNEL));
+      drive::driveFromStick(sbusInput.axis(tempConfig::MOTOR_THROTTLE_CHANNEL));
     } else {
-      drive::stopMotor();
+      drive::disarm();
     }
   }
 
@@ -252,6 +270,7 @@ void loop() {
     } else {
       Serial.println("SBUS not wired");
     }
+    Serial.printf("DRIVE %s\n", drive::driveStatusText());
   }
 
   delay(5);

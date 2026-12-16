@@ -18,9 +18,9 @@
 
 #include "Mocks/MockHandler.hpp"
 
-#include "comms/CommsController.hpp"
-#include "comms/Messages.hpp"
-#include "comms/UartComm.hpp"
+#include "Comms/CommsController.hpp"
+#include "Comms/Messages.hpp"
+#include "Comms/UartComm.hpp"
 #include "task.hpp"  // espp
 
 using namespace drive;

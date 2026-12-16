@@ -19,6 +19,16 @@ constexpr float kRadToDeg = 180.0f / std::numbers::pi_v<float>;
 
 constexpr float clampf(float v, float lo, float hi) { return std::min(std::max(v, lo), hi); }
 
+// 32-bit milliseconds: fits a lock-free atomic. Wraps after 49 days, the subtraction in msSince() handles that.
+std::uint32_t toMs(SteadyClock::time_point t) {
+    return static_cast<std::uint32_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(t.time_since_epoch()).count());
+}
+// Signed: a command that lands just after `now` was taken gives a small negative number, not a huge one.
+std::int32_t msSince(std::uint32_t then, SteadyClock::time_point now) {
+    return static_cast<std::int32_t>(toMs(now) - then);
+}
+
 // Move `value` toward `goal` by at most `maxStep`.
 constexpr float approach(float value, float goal, float maxStep) {
     return value + clampf(goal - value, -maxStep, maxStep);
@@ -30,7 +40,8 @@ std::expected<std::unique_ptr<MotorController>, esp_err_t> MotorController::crea
     ControlState& state, MotorControllerConfig cfg)
 {
     const bool badBasics = cfg.maxRpm <= 0.0f || cfg.period.count() <= 0 ||
-                           cfg.rpmFilterAlpha <= 0.0f || cfg.rpmFilterAlpha > 1.0f;
+                           cfg.rpmFilterAlpha <= 0.0f || cfg.rpmFilterAlpha > 1.0f ||
+                           cfg.encoderMaxAge.count() <= 0;
     const bool badFusion = cfg.motion.metersPerRev <= 0.0f || cfg.gravityFadeRpm <= 0.0f ||
                            cfg.motion.pitchTauS <= 0.0f || cfg.motion.speedTauS <= 0.0f ||
                            cfg.slipMinScale < 0.0f || cfg.slipMinScale > 1.0f;
@@ -72,6 +83,7 @@ void MotorController::start() {
 void MotorController::setTargetRpm(float rpm) noexcept {
     if (std::isnan(rpm)) return;
     if (fault() != MotorFault::None) return;
+    lastCommandMs_.store(toMs(SteadyClock::now()), std::memory_order_relaxed);
     target_.store(clampf(rpm, -cfg_.maxRpm, cfg_.maxRpm), std::memory_order_relaxed);
 }
 
@@ -88,8 +100,6 @@ void MotorController::clearFault() noexcept {
 
 void MotorController::run(std::stop_token st) {
     const auto period = std::chrono::duration_cast<SteadyClock::duration>(cfg_.period);
-    const auto stallTimeout = std::chrono::duration_cast<SteadyClock::duration>(
-        config::timeouts::timeout(config::timeouts::TimeoutId::MotorStuck));
     const float encSign = cfg_.encoderInverted ? -1.0f : 1.0f;
     const float rpmToMps = cfg_.motion.metersPerRev / 60.0f;
     constexpr float kEaseSeconds = 0.15f;  // bigger = softer start/stop
@@ -101,8 +111,10 @@ void MotorController::run(std::stop_token st) {
     float duty = 0.0f;
     bool primed = false;
     std::optional<SteadyClock::time_point> stallSince;
+    std::optional<SteadyClock::time_point> wrongDirSince;
 
-    auto last = SteadyClock::now();
+    const auto started = SteadyClock::now();
+    auto last = started;
     auto next = last;
 
     while (!st.stop_requested()) {
@@ -113,7 +125,12 @@ void MotorController::run(std::stop_token st) {
         last = now;
 
         // --- encoder speed ---
-        if (const auto s = encoder_.latest()) {
+        // Before the first sample, count from the start of this thread.
+        const bool encoderLost = now - encoder_.lastUpdate().value_or(started) > cfg_.encoderMaxAge;
+        if (encoderLost && (duty != 0.0f || target_.load(std::memory_order_relaxed) != 0.0f)) {
+            latchFault(MotorFault::EncoderFailure);
+        }
+        if (const auto s = encoder_.latest(); s && !encoderLost) {
             const float raw = encSign * *s;
             filtered = primed ? filtered + cfg_.rpmFilterAlpha * (raw - filtered) : raw;
             primed = true;
@@ -136,27 +153,31 @@ void MotorController::run(std::stop_token st) {
         if (stateTrip) target_.store(0.0f, std::memory_order_relaxed);
 
         // --- cut: stop immediately ---
-        if (stateTrip || fault() != MotorFault::None) {
+        if (stateTrip || encoderLost || fault() != MotorFault::None) {
             ramped = eased = integral = duty = 0.0f;
             primed = false;
             stallSince.reset();
+            wrongDirSince.reset();
             motion_.reset();
             driver_.setSpeed(0.0f);
             duty_.store(0.0f, std::memory_order_relaxed);
+            if (SteadyClock::now() > next + period) next = SteadyClock::now();
             std::this_thread::sleep_until(next);
             continue;
         }
 
         // --- ease in / ease out ---
         const float limit = clampf(status.limit, 0.0f, 1.0f);
-        const float target = target_.load(std::memory_order_relaxed) * limit;
+        const bool commandStale = cfg_.commandTimeout.count() > 0 &&
+            msSince(lastCommandMs_.load(std::memory_order_relaxed), now) > cfg_.commandTimeout.count();
+        const float target = commandStale ? 0.0f : target_.load(std::memory_order_relaxed) * limit;
         ramped = approach(ramped, target, cfg_.maxAccelRpmPerS * dt);
         eased += (ramped - eased) * (dt / (kEaseSeconds + dt));
-        if (ramped == 0.0f && std::fabs(eased) < cfg_.stallRpm) eased = 0.0f;
+        if (ramped == 0.0f && std::fabs(eased) < cfg_.standstillRpm) eased = 0.0f;
 
         // --- feedforward + PI ---
         const float error = eased - filtered;
-        if (eased == 0.0f && std::fabs(filtered) < cfg_.stallRpm) {
+        if (eased == 0.0f && std::fabs(filtered) < cfg_.standstillRpm) {
             integral = 0.0f;
         } else {
             integral = clampf(integral + cfg_.ki * error * dt,
@@ -173,9 +194,19 @@ void MotorController::run(std::stop_token st) {
         // --- stall detection ---
         if (std::fabs(duty) > cfg_.stallDuty && std::fabs(filtered) < cfg_.stallRpm) {
             if (!stallSince) stallSince = now;
-            else if (now - *stallSince > stallTimeout) latchFault(MotorFault::Stalled);
+            else if (now - *stallSince > cfg_.stallTimeout) latchFault(MotorFault::Stalled);
         } else {
             stallSince.reset();
+        }
+
+        // --- wrong direction ---
+        // Normal braking also does this for a moment, hence the timeout.
+        if (std::fabs(duty) > cfg_.wrongDirDuty && std::fabs(filtered) > cfg_.wrongDirRpm &&
+            (duty > 0.0f) != (filtered > 0.0f)) {
+            if (!wrongDirSince) wrongDirSince = now;
+            else if (now - *wrongDirSince > cfg_.wrongDirTimeout) latchFault(MotorFault::WrongDirection);
+        } else {
+            wrongDirSince.reset();
         }
 
         if (SteadyClock::now() > next + period) next = SteadyClock::now();

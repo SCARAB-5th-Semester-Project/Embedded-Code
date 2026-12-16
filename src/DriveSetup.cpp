@@ -5,6 +5,7 @@
 #include "nvs_flash.h"
 
 #include <atomic>
+#include <cmath>
 #include <memory>
 #include <thread>
 #include <utility>
@@ -23,6 +24,21 @@ namespace singleton {
 }
 
 namespace {
+// Only touched by the task that calls driveFromStick() / disarm()
+bool armed = false;
+uint32_t stickMovedMs = 0;
+uint32_t lastStickMs = 0;
+
+// Angle between the chassis and level, from where gravity points. Uses the average of the buffered
+// samples (64 x 20 ms), so bumps and acceleration mostly cancel out.
+void checkTilt() {
+    const auto avg = singleton::Accelerometer->average();
+    if (!avg) return;
+    const Vector3& a = avg->accel_g;
+    const float tiltDeg = std::atan2(std::hypot(a.x, a.y), a.z) * 57.2957795f;
+    singleton::State.gyroSlopeCheck(tiltDeg);
+}
+
 bool SensorSetup() {
     auto bus = physical::I2CBus::create(static_cast<gpio_num_t>(tempConfig::BUS_B_SDA_PIN), static_cast<gpio_num_t>(tempConfig::BUS_B_SCL_PIN), 1);
 
@@ -126,6 +142,8 @@ void driveSetup() {
         while (!stop.stop_requested()) {
             if (esp_err_t err = singleton::Accelerometer->update(); err != ESP_OK) {
                 ESP_LOGE("DRIVE", "Failed to update accelerometer: %d", err);
+            } else {
+                checkTilt();
             }
 
             std::this_thread::sleep_for(tempConfig::ACCEL_DELAY);
@@ -158,6 +176,62 @@ void stopMotor() noexcept {
     if (driveReady()) {
         singleton::Motor->stop();
     }
+}
+
+void disarm() noexcept {
+    armed = false;
+    stickMovedMs = millis();
+    stopMotor();
+}
+
+void cutMotor() noexcept {
+    if (driveReady()) {
+        singleton::Motor->emergencyStop();
+    }
+    disarm();
+}
+
+void driveFromStick(float normalized) noexcept {
+    if (!driveReady()) {
+        return;
+    }
+
+    const uint32_t now = millis();
+    const bool gap = now - lastStickMs > tempConfig::STICK_MAX_GAP_MS;
+    lastStickMs = now;
+
+    const bool unhealthy = singleton::State.getDriveStatus().health >= DriveHealth::ERROR;
+    const bool faulted = singleton::Motor->fault() != control::MotorFault::None;
+    if (armed && (gap || unhealthy || faulted)) {
+        disarm();
+    }
+
+    if (!armed) {
+        singleton::Motor->stop();
+        if (normalized != 0.0f || gap) { // axis() has a deadband, so a centred stick is exactly 0
+            stickMovedMs = now;
+        }
+        if (unhealthy || now - stickMovedMs < tempConfig::ARM_CENTRE_MS) {
+            return;
+        }
+        singleton::Motor->clearFault();
+        armed = true;
+    }
+    singleton::Motor->setSpeed(normalized);
+}
+
+const char* driveStatusText() noexcept {
+    if (!driveReady()) return "not ready";
+    if (singleton::State.getDriveStatus().health >= DriveHealth::ERROR) return "cut: too steep";
+    switch (singleton::Motor->fault()) {
+        case control::MotorFault::None:           break;
+        case control::MotorFault::Stalled:        return "fault: stalled";
+        case control::MotorFault::EncoderFailure: return "fault: encoder lost";
+        case control::MotorFault::DriverFailure:  return "fault: motor driver";
+        case control::MotorFault::EmergencyStop:  return "fault: emergency stop";
+        case control::MotorFault::WrongDirection: return "fault: wheel turns the wrong way";
+    }
+    return armed ? "armed" : "centre the stick";
 }
 
 } // namespace drive

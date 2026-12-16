@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <stdfloat>
 
-#include "comms/MessageSet.hpp"
+#include "Comms/MessageSet.hpp"
 
 namespace drive::comms::msg {
 

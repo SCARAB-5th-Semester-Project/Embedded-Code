@@ -19,5 +19,10 @@ namespace tempConfig {
     constexpr auto ENCODER_DELAY = 20ms;
     constexpr auto ACCEL_DELAY = 20ms;
 
+    // The motor only follows the stick after the stick has rested in the centre for this long.
+    // Needed after boot, a lost signal, a fault, or a blocked loop().
+    constexpr uint32_t ARM_CENTRE_MS = 500;
+    constexpr uint32_t STICK_MAX_GAP_MS = 1000;
+
 
 }

@@ -21,10 +21,11 @@ namespace drive::control {
 // Local faults that have no bit in DriveFault.
 enum class MotorFault : std::uint8_t {
     None,
-    Stalled,         // high duty but no rotation for the MotorStuck timeout
-    EncoderFailure,  // reported by the sensor task via reportEncoderFailure()
+    Stalled,         // high duty but no rotation for stallTimeout
+    EncoderFailure,  // no fresh encoder sample while driving, or reportEncoderFailure()
     DriverFailure,   // MD20A::setSpeed failed
     EmergencyStop,   // requested via emergencyStop()
+    WrongDirection,  // wheel keeps turning against the duty: motor wires or encoder direction swapped
 };
 
 struct MotorControllerConfig {
@@ -41,7 +42,21 @@ struct MotorControllerConfig {
     bool encoderInverted = false; // encoder counts opposite to motor "forward"
 
     float stallDuty = config::motor::STALL_DUTY;
-    float stallRpm = config::limits::MOTOR_SPEED_STUCK_RPM;
+    float stallRpm = config::motor::STALL_RPM;
+    std::chrono::milliseconds stallTimeout = config::motor::STALL_TIMEOUT;
+
+    float standstillRpm = config::limits::MOTOR_SPEED_STUCK_RPM; // below this it counts as standing still
+
+    // Setpoints must keep coming (setTargetRpm / setSpeed / stop). If they stop for this long, e.g.
+    // because the caller is blocked, the motor eases to a stop and resumes with the next one. 0 = off.
+    std::chrono::milliseconds commandTimeout = config::motor::COMMAND_TIMEOUT;
+
+    // Driving on an old speed reading makes the loop push the motor the wrong way, so it cuts instead.
+    std::chrono::milliseconds encoderMaxAge = config::motor::ENCODER_MAX_AGE;
+
+    float wrongDirDuty = config::motor::WRONG_DIR_DUTY;
+    float wrongDirRpm = config::motor::WRONG_DIR_RPM;
+    std::chrono::milliseconds wrongDirTimeout = config::motor::WRONG_DIR_TIMEOUT;
 
     std::chrono::milliseconds period = config::tasks::MotorControlInterval;
 
@@ -50,12 +65,12 @@ struct MotorControllerConfig {
     // the controller runs on the encoder alone.
     MotionEstimatorConfig motion{};
 
-    // Slope compensation: extra duty at sin(pitch) = 1, faded in with |target|
+    // NOT USED by run() yet. Slope compensation: extra duty at sin(pitch) = 1, faded in with |target|
     // so a stopped robot is not pushed uphill.
     float gravityDutyPerSin = config::motion::GRAVITY_DUTY_PER_SIN;
     float gravityFadeRpm = config::motion::GRAVITY_FADE_RPM;
 
-    // Traction control: while slipping, the target is scaled down at
+    // NOT USED by run() yet. Traction control: while slipping, the target is scaled down at
     // slipBackoffPerS (fraction/s) to slipMinScale, then recovers at slipRecoverPerS.
     float slipBackoffPerS = config::motion::SLIP_BACKOFF_PER_S;
     float slipRecoverPerS = config::motion::SLIP_RECOVER_PER_S;
@@ -72,9 +87,9 @@ struct MotorControllerConfig {
 // It only READS the encoder; the sensor task is the one that updates it.
 // A dedicated thread runs the loop; all public methods are thread-safe.
 //
-// Pipeline: target RPM * ControlState limit * traction -> accel ramp
-// -> feedforward + gravity + PI -> duty slew limiter -> MD20A.
-// ControlState health >= ERROR cuts the motor.
+// Pipeline: target RPM * ControlState limit -> accel ramp -> easing
+// -> feedforward + PI -> duty slew limiter -> MD20A.
+// ControlState health >= ERROR, any MotorFault or a lost encoder cuts the motor.
 class MotorController {
 public:
     // `encoder` and `state` are not owned and must outlive the controller.
@@ -137,6 +152,7 @@ private:
 
     // Shared with other threads
     std::atomic<float> target_{0.0f};
+    std::atomic<std::uint32_t> lastCommandMs_{0}; // when the last setpoint came in (steady clock)
     std::atomic<float> measured_{0.0f};
     std::atomic<float> duty_{0.0f};
     std::atomic<float> groundSpeed_{0.0f};

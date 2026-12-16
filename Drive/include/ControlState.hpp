@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <chrono>
 #include <mutex>
@@ -36,9 +38,8 @@ enum class DriveFault : uint32_t {
 
 };
 
-[[nodiscard]]  
 struct DriveStatus {
-    DriveHealth health; // Overall health status of the drive system
+    DriveHealth health = DriveHealth::NORMAL; // Overall health status of the drive system
     float limit = 1.0f;
     uint32_t driveFaults = 0;
 };
@@ -46,6 +47,11 @@ struct DriveStatus {
 
 
 
+// Each check keeps its own result. The overall status is the worst health and the lowest limit of
+// them, so one check recovering can't hide another one that is still failing.
+// ERROR from current / derail / temperature / stuck stays until reboot.
+// ERROR from the slope and the link clears once that check passes again.
+// Thread-safe.
 class ControlState {
 
     inline config::timeouts::TimePoint now() const { 
@@ -53,7 +59,7 @@ class ControlState {
     }
 
     public:
-        DriveStatus getDriveStatus() const;
+        [[nodiscard]] DriveStatus getDriveStatus() const;
 
 
         DriveStatus motorCurrentCheck(float currentA);
@@ -69,15 +75,26 @@ class ControlState {
 
 
     private:
-        DriveStatus driveStatus;
-        std::array<config::timeouts::TimePoint,
-            static_cast<size_t>(config::timeouts::TimeoutId::Count)>
-            lastChecks;
-        void updateDriveStatus(const DriveStatus& newStatus); // Updates the overall drive status based on the new status from a check
-        [[nodiscard]] inline bool timedOut(config::timeouts::TimeoutId id) const;
-        [[nodiscard]] constexpr DriveFault timeoutFault(config::timeouts::TimeoutId id);
+        static constexpr std::size_t kChecks = static_cast<std::size_t>(config::timeouts::TimeoutId::Count);
 
-        mutable std::mutex mutex_;
+        struct CheckResult {
+            DriveHealth health = DriveHealth::NORMAL;
+            float limit = 1.0f; // 1 = full speed allowed, 0 = none
+        };
+
+        // Stores the result of one check, then recomputes driveStatus from all of them
+        DriveStatus updateDriveStatus(config::timeouts::TimeoutId id, CheckResult result);
+
+        // The three below expect mutex_ to be held by the caller
+        [[nodiscard]] bool timedOut(config::timeouts::TimeoutId id) const;
+        [[nodiscard]] static constexpr DriveFault checkFault(config::timeouts::TimeoutId id);
+        [[nodiscard]] static constexpr DriveFault timeoutFault(config::timeouts::TimeoutId id);
+
+        DriveStatus driveStatus;
+        std::array<CheckResult, kChecks> results_{};
+        std::array<config::timeouts::TimePoint, kChecks> lastChecks{};
+
+        mutable std::mutex mutex_; // guards everything above
 
 
 

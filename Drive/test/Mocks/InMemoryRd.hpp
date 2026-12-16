@@ -20,6 +20,7 @@ public:
         registers_.fill(0);
         registers_[0x75] = 0x68; // MPU6050 WHO_AM_I
         registers_[0x07] = 0xA1; // LM75A product ID
+        registers_[0x0B] = 0x20; // AS5600 magnet detected
         
 
     };
