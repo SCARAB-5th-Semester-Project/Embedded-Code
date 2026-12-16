@@ -15,7 +15,7 @@ bool initializeBus(
         return false;
     }
 
-    if (!wire.setClock(100000)) {
+    if (!wire.setClock(400000)) {
         wire.end();
         return false;
     }

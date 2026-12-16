@@ -1,5 +1,18 @@
 #include "SbusInput.h"
 
+namespace {
+
+sbus::DecoderConfig makeReceiverDecoderConfig() {
+    sbus::DecoderConfig config;
+    config.validateMask = 0x0007; // Validate the mapped CH1-CH3; unused channels can be noisy.
+    return config;
+}
+
+} // namespace
+
+SbusInput::SbusInput()
+    : decoder(makeReceiverDecoderConfig()) {}
+
 bool SbusInput::begin(int rxPin) {
     if (rxPin < 0 || rxPin > 48) {
         return false;

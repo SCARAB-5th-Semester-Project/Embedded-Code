@@ -16,10 +16,14 @@ bool sdReady = false;
 bool gpsReady = false;
 bool gpsLogReady = false;
 bool sbusReady = false;
+bool sbusLogReady = false;
 
-constexpr int SBUS_RX_GPIO = -1; // Set to the wired SBUS output GPIO to enable reception.
+constexpr int SBUS_RX_GPIO = 4; // Connect the receiver's SBUS output to GPIO4.
+constexpr bool GPS_ENABLED = false; // Disable GPS while testing the receiver.
 constexpr char TEST_FILE_PATH[] = "/sd_test.txt";
 constexpr char GPS_FILE_PATH[] = "/gps.txt";
+constexpr char SBUS_FILE_PATH[] = "/sbus.txt";
+constexpr uint32_t SBUS_LOG_INTERVAL_MS = 100;
 
 void setup() {
   Serial.begin(115200);
@@ -27,11 +31,10 @@ void setup() {
   Serial.println("Starting main MCU modules");
 
   const bool busAReady = SharedI2C::beginA();
-  const bool busBReady = SharedI2C::beginB();
   if (!busAReady) {
     Serial.println("I2C bus A failed to start (SDA 8, SCL 9)");
   }
-  if (!busBReady) {
+  if (GPS_ENABLED && !SharedI2C::beginB()) {
     Serial.println("I2C bus B failed to start (SDA 15, SCL 16)");
   }
 
@@ -58,17 +61,28 @@ void setup() {
       Serial.println("\nMicroSD test complete");
     }
 
-    gpsLogReady = sdReader.createFile(GPS_FILE_PATH);
-    if (!gpsLogReady) {
-      Serial.println("Failed to create GPS log file");
+    if (GPS_ENABLED) {
+      gpsLogReady = sdReader.createFile(GPS_FILE_PATH);
+      if (!gpsLogReady) {
+        Serial.println("Failed to create GPS log file");
+      }
+    }
+
+    sbusLogReady = sdReader.createFile(SBUS_FILE_PATH);
+    if (!sbusLogReady) {
+      Serial.println("Failed to create SBUS log file");
     }
   }
 
-  gpsReady = gps.begin();
-  if (!gpsReady) {
-    Serial.println("SAM-M10Q not detected on I2C bus B (SDA 15, SCL 16)");
+  if (GPS_ENABLED) {
+    gpsReady = gps.begin();
+    if (!gpsReady) {
+      Serial.println("SAM-M10Q not detected on I2C bus B (SDA 15, SCL 16)");
+    } else {
+      Serial.println("SAM-M10Q ready");
+    }
   } else {
-    Serial.println("SAM-M10Q ready");
+    Serial.println("GPS disabled for this test session");
   }
 
   if (SBUS_RX_GPIO < 0) {
@@ -82,8 +96,11 @@ void setup() {
     }
   }
 
-  if (gpsLogReady) {
+  if (GPS_ENABLED && gpsLogReady) {
     Serial.println("GPS fixes will be timestamped in /gps.txt");
+  }
+  if (sbusLogReady) {
+    Serial.println("SBUS channel data will be timestamped in /sbus.txt");
   }
 }
 
@@ -91,6 +108,8 @@ void loop() {
   static uint32_t lastGpsPollMs = 0;
   static uint32_t lastGpsLogMs = 0;
   static uint32_t lastGpsErrorMs = 0;
+  static uint32_t lastSbusLogMs = 0;
+  static uint32_t lastSbusLogErrorMs = 0;
   static uint32_t lastStatusMs = 0;
   const uint32_t now = millis();
 
@@ -98,7 +117,39 @@ void loop() {
     ui.update();
   }
 
-  sbusInput.update();
+  const bool sbusFrameUpdated = sbusReady && sbusInput.update();
+  if (sbusFrameUpdated && sbusLogReady &&
+      now - lastSbusLogMs >= SBUS_LOG_INTERVAL_MS) {
+    lastSbusLogMs = now;
+    char entry[128];
+    const int length = std::snprintf(
+        entry,
+        sizeof(entry),
+        "SBUS,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u",
+        static_cast<unsigned int>(sbusInput.raw(1)),
+        static_cast<unsigned int>(sbusInput.raw(2)),
+        static_cast<unsigned int>(sbusInput.raw(3)),
+        static_cast<unsigned int>(sbusInput.raw(4)),
+        static_cast<unsigned int>(sbusInput.raw(5)),
+        static_cast<unsigned int>(sbusInput.raw(6)),
+        static_cast<unsigned int>(sbusInput.raw(7)),
+        static_cast<unsigned int>(sbusInput.raw(8)),
+        static_cast<unsigned int>(sbusInput.raw(9)),
+        static_cast<unsigned int>(sbusInput.raw(10)),
+        static_cast<unsigned int>(sbusInput.raw(11)),
+        static_cast<unsigned int>(sbusInput.raw(12)),
+        static_cast<unsigned int>(sbusInput.raw(13)),
+        static_cast<unsigned int>(sbusInput.raw(14)),
+        static_cast<unsigned int>(sbusInput.raw(15)),
+        static_cast<unsigned int>(sbusInput.raw(16)));
+    if (length < 0 || static_cast<size_t>(length) >= sizeof(entry)) {
+      Serial.println("Failed to format SBUS log entry");
+    } else if (!sdReader.writeToFile(entry, SBUS_FILE_PATH) &&
+               now - lastSbusLogErrorMs >= 5000) {
+      lastSbusLogErrorMs = now;
+      Serial.println("Failed to write SBUS log entry");
+    }
+  }
 
   if (gpsReady && now - lastGpsPollMs >= 200) {
     lastGpsPollMs = now;
@@ -135,17 +186,21 @@ void loop() {
 
   if (now - lastStatusMs >= 1000) {
     lastStatusMs = now;
-    const brain::devices::GpsFix& fix = gps.fix();
-    if (!gpsReady) {
-      Serial.print("GPS unavailable | ");
-    } else if (fix.valid) {
-      Serial.printf(
-          "GPS %.6f,%.6f sats %u | ",
-          fix.latDeg,
-          fix.lonDeg,
-          static_cast<unsigned int>(fix.satellites));
+    if (!GPS_ENABLED) {
+      Serial.print("GPS disabled | ");
     } else {
-      Serial.print("GPS no fix | ");
+      const brain::devices::GpsFix& fix = gps.fix();
+      if (!gpsReady) {
+        Serial.print("GPS unavailable | ");
+      } else if (fix.valid) {
+        Serial.printf(
+            "GPS %.6f,%.6f sats %u | ",
+            fix.latDeg,
+            fix.lonDeg,
+            static_cast<unsigned int>(fix.satellites));
+      } else {
+        Serial.print("GPS no fix | ");
+      }
     }
 
     if (sbusReady && sbusInput.connected()) {

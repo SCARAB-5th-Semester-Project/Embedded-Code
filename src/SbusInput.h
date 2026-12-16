@@ -8,6 +8,8 @@
 
 class SbusInput {
 public:
+    SbusInput();
+
     bool begin(int rxPin);
     bool update();
     bool connected() const;
