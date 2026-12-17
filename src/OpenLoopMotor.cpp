@@ -78,7 +78,9 @@ void OpenLoopMotor::clearFault() noexcept {
 
 void OpenLoopMotor::run(std::stop_token stop) {
     float power = 0.0f;
+    float lastPower = 0.0f;       // the last one that was not 0: which way it went
     auto last = Clock::now();
+    auto lastMoving = last;
 
     while (!stop.stop_requested()) {
         std::this_thread::sleep_for(PERIOD);
@@ -86,6 +88,10 @@ void OpenLoopMotor::run(std::stop_token stop) {
         // A late round must not turn into a big jump
         const float dt = std::min(std::chrono::duration<float>(now - last).count(), 0.05f);
         last = now;
+        if (power != 0.0f) {
+            lastPower = power;
+            lastMoving = now;
+        }
 
         if (fault() != control::MotorFault::None || state_.getDriveStatus().health >= DriveHealth::ERROR) {
             target_.store(0.0f);
@@ -94,12 +100,14 @@ void OpenLoopMotor::run(std::stop_token stop) {
             // Signed: a command can arrive between reading the clock and reading its time
             const auto commandAge = static_cast<int32_t>(nowMs() - lastCommandMs_.load());
             const bool stale = commandAge > static_cast<int32_t>(config_.commandTimeoutMs);
-            const float target = stale ? 0.0f : target_.load();
+            float target = stale ? 0.0f : target_.load();
 
-            // Reversing: first down to 0, then up the other way
-            const bool reversing = power * target < 0.0f;
-            const bool down = reversing || std::fabs(target) < std::fabs(power);
-            power = approach(power, reversing ? 0.0f : target, (down ? config_.downPerS : config_.upPerS) * dt);
+            // The other way: down to 0 first, and stay there for a while
+            if (lastPower * target < 0.0f && now - lastMoving < config_.reversePause) {
+                target = 0.0f;
+            }
+            const bool down = std::fabs(target) < std::fabs(power);
+            power = approach(power, target, (down ? config_.downPerS : config_.upPerS) * dt);
         }
 
         if (driver_.setSpeed(power) != ESP_OK) {

@@ -15,12 +15,7 @@ bool initializeBus(
         return true;
     }
 
-    if (!wire.begin(sdaPin, sclPin)) {
-        return false;
-    }
-
-    if (!wire.setClock(100000)) {
-        wire.end();
+    if (!wire.begin(sdaPin, sclPin, 100000)) { // pins and clock frequency in one go
         return false;
     }
 

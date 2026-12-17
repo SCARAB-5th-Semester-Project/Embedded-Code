@@ -5,6 +5,7 @@
 #include "MotorController.hpp" // MotorFault
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <expected>
 #include <memory>
@@ -24,6 +25,7 @@ public:
         float upPerS;         // how fast the power goes up, 0.1 = 10% per second
         float downPerS;
         float faultDownPerS;  // faults and emergency stop
+        std::chrono::milliseconds reversePause; // standing still before going the other way
         uint32_t commandTimeoutMs; // no new command for this long: power goes down to 0
     };
 

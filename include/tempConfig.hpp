@@ -62,6 +62,10 @@ namespace tempConfig {
     constexpr float MOTOR_DUTY_PER_S = 2.0f;      // fastest change of power while driving
     constexpr float MOTOR_FAULT_DUTY_PER_S = 6.0f; // same for faults and emergency stop: off in 0.16 s at most
 
+    // Changing direction: slow down, stand still for this long, then go the other way. Counted from
+    // the moment the motor power is 0.
+    constexpr std::chrono::milliseconds REVERSE_PAUSE = 600ms;
+
     constexpr float mpsToRpm(float mps) { return mps * 60.0f / WHEEL_TURN_M; }
 
     // The same values as motor power, for driving without the encoder.

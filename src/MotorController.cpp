@@ -115,12 +115,14 @@ void MotorController::run(std::stop_token st) {
     float filtered = 0.0f;  // measured speed [RPM]
     float duty = 0.0f;
     bool primed = false;
+    float lastDirection = 0.0f; // which way it went last, +1 or -1
     std::optional<SteadyClock::time_point> stallSince;
     std::optional<SteadyClock::time_point> wrongDirSince;
 
     const auto started = SteadyClock::now();
     auto last = started;
     auto next = last;
+    auto lastMoving = last;
 
     while (!st.stop_requested()) {
         next += period;
@@ -128,6 +130,8 @@ void MotorController::run(std::stop_token st) {
         const auto now = SteadyClock::now();
         const float dt = std::chrono::duration<float>(now - last).count();
         last = now;
+        if (eased != 0.0f) lastDirection = eased > 0.0f ? 1.0f : -1.0f;
+        if (eased != 0.0f || duty != 0.0f) lastMoving = now;
 
         // --- encoder speed ---
         // Before the first sample, count from the start of this thread.
@@ -176,7 +180,11 @@ void MotorController::run(std::stop_token st) {
         const float limit = clampf(status.limit, 0.0f, 1.0f);
         const bool commandStale = cfg_.commandTimeout.count() > 0 &&
             msSince(lastCommandMs_.load(std::memory_order_relaxed), now) > cfg_.commandTimeout.count();
-        const float target = commandStale ? 0.0f : target_.load(std::memory_order_relaxed) * limit;
+        float target = commandStale ? 0.0f : target_.load(std::memory_order_relaxed) * limit;
+        // The other way: down to 0 first, and stay there for a while
+        if (lastDirection * target < 0.0f && cfg_.reversePause.count() > 0 && now - lastMoving < cfg_.reversePause) {
+            target = 0.0f;
+        }
         // Reversing: first slow down to 0, then speed up the other way
         const bool reversing = ramped * target < 0.0f;
         const bool slowing = reversing || std::fabs(target) < std::fabs(ramped);

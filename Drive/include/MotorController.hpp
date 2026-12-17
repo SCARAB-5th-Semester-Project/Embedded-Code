@@ -41,6 +41,8 @@ struct MotorControllerConfig {
 
     float maxAccelRpmPerS = config::motor::MAX_ACCEL_RPM_PER_S;
     float maxDecelRpmPerS = 0.0f; // slowing down. 0 = same as maxAccelRpmPerS
+    // Changing direction: stand still for this long first, counted from no power. 0 = don't wait.
+    std::chrono::milliseconds reversePause{0};
     float maxDutySlewPerS = config::motor::MAX_DUTY_SLEW_PER_S;
     // Faults and emergency stop: how fast the power goes to 0. An instant 0 shorts the spinning motor,
     // which gives a big current spike. 0 = instant.

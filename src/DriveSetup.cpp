@@ -187,6 +187,7 @@ std::expected<std::unique_ptr<Motor>, esp_err_t> createMotor(physical::MD20A dri
         speed.maxDecelRpmPerS = tempConfig::mpsToRpm(tempConfig::SLOW_DOWN_MPS2);
         speed.maxDutySlewPerS = tempConfig::MOTOR_DUTY_PER_S;
         speed.faultDutySlewPerS = tempConfig::MOTOR_FAULT_DUTY_PER_S;
+        speed.reversePause = tempConfig::REVERSE_PAUSE;
         speed.motion.metersPerRev = tempConfig::WHEEL_TURN_M;
         return Motor::create(std::move(driver), *singleton::Encoder, singleton::State, speed);
     } else {
@@ -195,6 +196,7 @@ std::expected<std::unique_ptr<Motor>, esp_err_t> createMotor(physical::MD20A dri
             .upPerS = tempConfig::STICK_POWER_UP_PER_S,
             .downPerS = tempConfig::STICK_POWER_DOWN_PER_S,
             .faultDownPerS = tempConfig::MOTOR_FAULT_DUTY_PER_S,
+            .reversePause = tempConfig::REVERSE_PAUSE,
             .commandTimeoutMs = static_cast<uint32_t>(config::motor::COMMAND_TIMEOUT.count()),
         });
     }
