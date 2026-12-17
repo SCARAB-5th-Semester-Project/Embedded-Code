@@ -1,10 +1,13 @@
 #include "SbusInput.h"
 
+#include "tempConfig.hpp"
+
 namespace {
 
 sbus::DecoderConfig makeReceiverDecoderConfig() {
     sbus::DecoderConfig config;
     config.validateMask = 0x0007; // Validate the mapped CH1-CH3; unused channels can be noisy.
+    config.deadband = tempConfig::STICK_DEAD_ZONE;
     return config;
 }
 
@@ -35,6 +38,9 @@ bool SbusInput::update() {
     bool acceptedFrame = false;
     while (uart.available() > 0) {
         const int byte = uart.read();
+        if (byte >= 0) {
+            ++bytes;
+        }
         if (byte >= 0 && parser.feed(static_cast<uint8_t>(byte))) {
             acceptedFrame =
                 decoder.push(parser.frame(), millis()) || acceptedFrame;

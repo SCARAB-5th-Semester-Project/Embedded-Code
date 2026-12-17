@@ -13,7 +13,8 @@ MPU6050<Dev>::create(Dev&& dev) {
         return std::unexpected(e);
     }
 
-    if (id != expectedWhoAmI && id != 0x70 ) { // Like dunno what to do here, it legit is different chip, cba
+    // Same registers and scaling: MPU-6050, MPU-6500, MPU-9250, MPU-9255, ICM-20689 type
+    if (id != expectedWhoAmI && id != 0x70 && id != 0x71 && id != 0x73 && id != 0x98) {
         return std::unexpected(ESP_ERR_NOT_FOUND);
     }
 
@@ -71,4 +72,4 @@ MPU6050<Dev>::read() {
 
 
 
-} // namespace drive::physical
+} // namespace drive::physical

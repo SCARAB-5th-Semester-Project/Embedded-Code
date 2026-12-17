@@ -8,11 +8,11 @@ namespace brain {
 namespace devices {
 
 bool SamM10QArduino::begin() {
-    if (!SharedI2C::beginB()) {
+    if (!SharedI2C::beginC()) {
         return false;
     }
 
-    wire = &SharedI2C::busB();
+    wire = &SharedI2C::busC();
 
     uint8_t availableBytes[2];
     return readRegisters(regBytesAvailable, availableBytes, sizeof(availableBytes));

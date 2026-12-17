@@ -1,5 +1,8 @@
 #include "UserInterface.h"
 #include "SharedI2C.h"
+#include "Monitor.h"
+#include "SdLog.h"
+#include "tempConfig.hpp"
 
 #include <esp_now.h>
 #include <WiFi.h>
@@ -19,8 +22,12 @@ bool isMaster = true;
 bool isLeft = true;
 bool calibrationMode = false;
 constexpr uint32_t HOLD_TIME_MS = 1000;
+constexpr uint32_t OLED_REFRESH_MS = 10000;  // repeat the same picture
+constexpr uint32_t DIP_STABLE_MS = 100;      // shorter changes are ignored
+constexpr uint32_t BUTTON_STABLE_MS = 30;    // debounce: shorter changes are ignored
 bool lastPressed = false;
 bool rebootStarted = false;
+bool ignoreUntilReleased = false; // the current press has already done its job
 bool abortedReboot = false;
 bool setupActive = true;
 bool setupLastPressed = false;
@@ -30,13 +37,15 @@ bool dipSwitchesInitialized = false;
 uint8_t portValue = 0;
 bool portValueValid = false;
 uint8_t lastSetupSwitches = 0;
-uint8_t setupSwitchSamples = 0;
-uint32_t setupLedLastToggleMs = 0;
-bool setupLedRedOn = false;
-uint32_t espNowLedStartedMs = 0;
-uint32_t espNowLedLastToggleMs = 0;
-bool espNowLedBlueOn = false;
-bool espNowSetupActive = false;
+uint32_t setupSwitchesSinceMs = 0;
+uint32_t espNowStartedMs = 0;
+bool espNowConnecting = false;
+
+constexpr uint32_t SETUP_BLINK_MS = 500;
+constexpr uint32_t ESP_NOW_BLINK_MS = 250;
+// There is no real second module yet, so the connection is simulated: it takes this long
+constexpr uint32_t ESP_NOW_MOCK_CONNECT_MS = 3000;
+constexpr uint32_t LED_REPEAT_MS = 1000; // send the same colour again, in case a message got lost
 
 
 const uint8_t MOCK_PEER_MAC[] = {
@@ -48,36 +57,34 @@ void onEspNowReceive(const esp_now_recv_info_t* info,
                      int dataLength) {
   const uint8_t* macAddress = info->src_addr;
 
-  Serial.printf(
+  Monitor.printf(
       "ESP-NOW received %d bytes from %02X:%02X:%02X:%02X:%02X:%02X\n",
       dataLength,
       macAddress[0], macAddress[1], macAddress[2],
       macAddress[3], macAddress[4], macAddress[5]);
 
   if (dataLength > 0) {
-    Serial.write(data, dataLength);
-    Serial.println();
+    Monitor.write(data, dataLength);
+    Monitor.println();
   }
 }
 }
 
 bool UserInterface::begin() {
-  if (!SharedI2C::beginA()) {
-    Serial.println("I2C bus A initialization failed; UI unavailable");
+  if (!SharedI2C::beginC()) {
+    Monitor.println("I2C bus C initialization failed; UI unavailable");
     return false;
   }
 
   const bool expanderReady = expander_.begin();
   if (!expanderReady) {
-    Serial.println("PCF8574 not found; using configured address");
+    Monitor.println("PCF8574 not found; using configured address");
   }
 
   oledDisplay_.begin();
 
   setupActive = true;
   setupLastPressed = false;
-  setupLedLastToggleMs = millis();
-  setupLedRedOn = true;
   if (expanderReady) {
     setRgbLed(true, false, false);
   }
@@ -116,6 +123,25 @@ void UserInterface::setRgbLed(bool red, bool green, bool blue) {
   expander_.writePort(output);
 }
 
+// Setup: blinks red. ESP-NOW connecting: blinks blue. Connected: blue.
+void UserInterface::updateLed() {
+  static bool lastRed = false;
+  static bool lastBlue = false;
+  static uint32_t lastSentMs = 0;
+
+  const uint32_t now = millis();
+  const bool red = setupActive && now / SETUP_BLINK_MS % 2 == 0;
+  const bool blue = !setupActive &&
+      (!espNowConnecting || (now - espNowStartedMs) / ESP_NOW_BLINK_MS % 2 == 0);
+
+  if (red != lastRed || blue != lastBlue || now - lastSentMs >= LED_REPEAT_MS) {
+    lastRed = red;
+    lastBlue = blue;
+    lastSentMs = now;
+    setRgbLed(red, false, blue);
+  }
+}
+
 void UserInterface::ModuleSetup() {
   portValueValid = expander_.readPort(portValue);
   if (!portValueValid) {
@@ -126,16 +152,11 @@ void UserInterface::ModuleSetup() {
       portValue &
       (MASTER_SLAVE_MASK | LEFT_RIGHT_MASK | CALIBRATION_MASK);
 
-  if (setupSwitches == lastSetupSwitches) {
-    if (setupSwitchSamples < 3) { // stop at 3, otherwise it wraps around at 256
-      ++setupSwitchSamples;
-    }
-  } else {
+  if (setupSwitches != lastSetupSwitches || setupSwitchesSinceMs == 0) {
     lastSetupSwitches = setupSwitches;
-    setupSwitchSamples = 1;
+    setupSwitchesSinceMs = millis();
   }
-
-  if (setupSwitchSamples < 3) {
+  if (millis() - setupSwitchesSinceMs < DIP_STABLE_MS) {
     return;
   }
 
@@ -158,7 +179,7 @@ void UserInterface::ModuleSetup() {
   dipSwitchesInitialized = true;
 
   if (configurationChanged) {
-    Serial.printf(
+    Monitor.printf(
         "Module configuration: %s %s %s\n",
         isMaster ? "Master" : "Slave",
         isLeft ? "Left" : "Right",
@@ -173,38 +194,44 @@ void UserInterface::ModuleSetup() {
 void UserInterface::update() {
   ModuleSetup();
 
-  if (setupActive) {
-    const uint32_t now = millis();
-    if (now - setupLedLastToggleMs >= 500) {
-      setupLedLastToggleMs = now;
-      setupLedRedOn = !setupLedRedOn;
-      setRgbLed(setupLedRedOn, false, false);
-    }
-  } else if (espNowSetupActive) {
-    const uint32_t now = millis();
-    if (now - espNowLedLastToggleMs >= 250) {
-      espNowLedLastToggleMs = now;
-      espNowLedBlueOn = !espNowLedBlueOn;
-      setRgbLed(false, false, espNowLedBlueOn);
-    }
+  // Not while the bus has problems: every failed transfer holds up loop()
+  static uint32_t lastRefreshMs = 0;
+  if (portValueValid && millis() - lastRefreshMs >= OLED_REFRESH_MS) {
+    lastRefreshMs = millis();
+    oledDisplay_.refresh();
+  }
 
-    if (now - espNowLedStartedMs >= 2000) {
-      espNowSetupActive = false;
-      setRgbLed(false, false, true);
-    }
+  if (espNowConnecting && millis() - espNowStartedMs >= ESP_NOW_MOCK_CONNECT_MS) {
+    espNowConnecting = false;
+    Monitor.println("ESP-NOW connected (simulated)");
+  }
+  updateLed();
+
+  if (!portValueValid) {
+    return; // a failed read says nothing about the button, keep what we knew
   }
 
   const bool buttonLevelHigh = (portValue & BUTTON_MASK) != 0;
-  const bool pressed = portValueValid &&
-      (BUTTON_ACTIVE_LOW ? !buttonLevelHigh : buttonLevelHigh);
+  const bool pressedNow = BUTTON_ACTIVE_LOW ? !buttonLevelHigh : buttonLevelHigh;
+  static bool pressed = false;
+  static bool lastPressedNow = false;
+  static uint32_t pressedNowSinceMs = 0;
+  if (pressedNow != lastPressedNow) {
+    lastPressedNow = pressedNow;
+    pressedNowSinceMs = millis();
+  }
+  if (millis() - pressedNowSinceMs >= BUTTON_STABLE_MS) {
+    pressed = pressedNow;
+  }
 
   if (setupActive) {
     if (pressed && !setupLastPressed) {
       setupActive = false;
+      ignoreUntilReleased = true;
       pressedTimes = 0;
       espNowSetup();
 
-      Serial.printf(
+      Monitor.printf(
           "Setup confirmed: %s %s\n",
           isMaster ? "Master" : "Slave",
           isLeft ? "Left" : "Right");
@@ -213,6 +240,13 @@ void UserInterface::update() {
     }
 
     setupLastPressed = pressed;
+    lastPressed = pressed;
+    return;
+  }
+
+  // E.g. the press that confirmed the setup must not also switch the screen or start a reboot
+  if (ignoreUntilReleased) {
+    ignoreUntilReleased = pressed;
     lastPressed = pressed;
     return;
   }
@@ -230,8 +264,10 @@ void UserInterface::update() {
     rebootStarted = true;
     moduleReboot();
     restorePreviousScreen();
-    abortedReboot = true;
+    ignoreUntilReleased = true;
     rebootStarted = false;
+    lastPressed = pressed;
+    return;
   }
 
   if (!pressed && lastPressed) {
@@ -253,6 +289,19 @@ void UserInterface::update() {
   lastPressed = pressed;
 }
 
+void UserInterface::report(Print& out) {
+  if (!portValueValid) {
+    out.println("UI expander not answering");
+    return;
+  }
+  out.printf("UI port 0x%02X | button %u | DIP: %s %s %s | %s\n",
+             static_cast<unsigned int>(portValue),
+             (portValue & BUTTON_MASK) != 0 ? 1U : 0U,
+             isMaster ? "master" : "slave", isLeft ? "left" : "right",
+             calibrationMode ? "calibration" : "normal",
+             setupActive ? "waiting for the button" : "setup confirmed");
+}
+
 bool UserInterface::buttonPressed() {
   uint8_t portValue = 0;
   if (!expander_.readPort(portValue)) {
@@ -265,22 +314,41 @@ bool UserInterface::buttonPressed() {
 
 
 
+// Waits, but stops when the button is released. Debounced too: one odd reading does not count.
+bool UserInterface::heldFor(uint32_t ms) {
+  const uint32_t start = millis();
+  uint32_t lastPressedMs = start;
+  while (millis() - start < ms) {
+    if (buttonPressed()) {
+      lastPressedMs = millis();
+    } else if (millis() - lastPressedMs >= BUTTON_STABLE_MS) {
+      return false;
+    }
+    delay(10);
+  }
+  return true;
+}
+
 void UserInterface::moduleReboot() {
   oledDisplay_.drawRebooting();
-  delay(1000);
+  if (!heldFor(1000)) {
+    Monitor.println("Button released, aborting reboot.");
+    return;
+  }
 
   for (uint8_t i = 5; i > 0; i--) {
-    if (buttonPressed()) {
-      Serial.printf("Button pressed, rebooting in %d seconds...\n", i);
-    } else {
-      Serial.println("Button released, aborting reboot.");
+    Monitor.printf("Button pressed, rebooting in %d seconds...\n", i);
+    oledDisplay_.drawRebootCountdown(i);
+    if (!heldFor(1000)) {
+      Monitor.println("Button released, aborting reboot.");
       return;
     }
-    oledDisplay_.drawRebootCountdown(i);
-    delay(1000);
   }
   oledDisplay_.drawRebooting();
   delay(2000);
+  Monitor.println("Rebooting (button held)");
+  Monitor.close();
+  sdLog.finish();
   ESP.restart();
 }
 
@@ -294,11 +362,14 @@ void UserInterface::restorePreviousScreen() {
   }
 }
 void UserInterface::espNowSetup() {
-  espNowSetupActive = true;
-  espNowLedStartedMs = millis();
-  espNowLedLastToggleMs = millis();
-  espNowLedBlueOn = false;
-  setRgbLed(false, false, true);
+  espNowConnecting = true;
+  espNowStartedMs = millis();
+  Monitor.println("ESP-NOW connecting (simulated)");
+
+  if (!tempConfig::WIFI_ENABLED) {
+    Monitor.println("ESP-NOW off (WIFI_ENABLED is false)");
+    return;
+  }
 
   WiFi.mode(WIFI_MODE_STA);
   if (WiFi.status() != WL_CONNECTED) {
@@ -309,14 +380,14 @@ void UserInterface::espNowSetup() {
 
   esp_err_t result = esp_now_init();
   if (result != ESP_OK) {
-    Serial.printf("ESP-NOW initialization failed: %s\n",
+    Monitor.printf("ESP-NOW initialization failed: %s\n",
                   esp_err_to_name(result));
     return;
   }
 
   result = esp_now_register_recv_cb(onEspNowReceive);
   if (result != ESP_OK) {
-    Serial.printf("ESP-NOW receive callback failed: %s\n",
+    Monitor.printf("ESP-NOW receive callback failed: %s\n",
                   esp_err_to_name(result));
     return;
   }
@@ -328,13 +399,13 @@ void UserInterface::espNowSetup() {
 
   result = esp_now_add_peer(&peer);
   if (result != ESP_OK) {
-    Serial.printf("Mock ESP-NOW peer setup failed: %s\n",
+    Monitor.printf("Mock ESP-NOW peer setup failed: %s\n",
                   esp_err_to_name(result));
     return;
   }
 
-  Serial.println("ESP-NOW initialized");
-  Serial.println("Mock peer: AA:BB:CC:DD:EE:FF");
+  Monitor.println("ESP-NOW initialized");
+  Monitor.println("Mock peer: AA:BB:CC:DD:EE:FF");
 }
 
 bool UserInterface::sendEspNowMessage(const uint8_t* data, size_t length) {

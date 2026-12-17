@@ -26,6 +26,9 @@ public:
 
     bool started() const { return started_; }
     bool linked() const { return sensor_.linked(); } // the receiver accepted us
+    // One line: what the wire does and what that means. `highPercent`: how often the wire is high.
+    // Call once a second. Also tries other reply timings while the receiver ignores us.
+    void report(Print& out, uint32_t highPercent);
     sport::Stats stats() const { return sensor_.stats(); }
 
 private:
@@ -33,6 +36,8 @@ private:
 
     sport::Sensor sensor_;
     bool started_ = false;
+    sport::Stats last_{};
+    int ignoredSeconds_ = 0;
 
     int rpm_ = -1;
     int accX_ = -1;

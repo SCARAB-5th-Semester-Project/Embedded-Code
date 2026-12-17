@@ -31,7 +31,9 @@ extern std::unique_ptr<sensors::DriveAccelerometer<>> Accelerometer;
 } // namespace drive::singleton
 // continues namespace drive
 
-void driveSetup();
+// Looks for the IMU and encoder, each starts on its own. With both, the motor control starts too. Safe to call again until driveReady().
+// Problems are printed to `out`.
+void driveSetup(Print& out);
 bool driveReady() noexcept;
 void setMotorSpeed(float normalized) noexcept;
 void stopMotor() noexcept;
@@ -67,7 +69,8 @@ struct DriveReadings {
     std::optional<float> dutyPct;   // motor power, -100..100
     std::optional<float> tiltDeg;   // from level, ~1.3 s average
     std::optional<Vector3> accelG;  // calibrated
+    std::optional<Vector3> gyroDps; // degrees per second, calibrated
 };
 DriveReadings driveReadings();
 
-} // namespace drive
+} // namespace drive

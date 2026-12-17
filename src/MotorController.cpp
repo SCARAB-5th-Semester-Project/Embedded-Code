@@ -41,7 +41,9 @@ std::expected<std::unique_ptr<MotorController>, esp_err_t> MotorController::crea
 {
     const bool badBasics = cfg.maxRpm <= 0.0f || cfg.period.count() <= 0 ||
                            cfg.rpmFilterAlpha <= 0.0f || cfg.rpmFilterAlpha > 1.0f ||
-                           cfg.encoderMaxAge.count() <= 0;
+                           cfg.encoderMaxAge.count() <= 0 || cfg.fullPowerRpm < 0.0f ||
+                           cfg.maxDuty <= 0.0f || cfg.maxDuty > 1.0f ||
+                           cfg.maxDecelRpmPerS < 0.0f || cfg.faultDutySlewPerS < 0.0f;
     const bool badFusion = cfg.motion.metersPerRev <= 0.0f || cfg.gravityFadeRpm <= 0.0f ||
                            cfg.motion.pitchTauS <= 0.0f || cfg.motion.speedTauS <= 0.0f ||
                            cfg.slipMinScale < 0.0f || cfg.slipMinScale > 1.0f;
@@ -102,6 +104,9 @@ void MotorController::run(std::stop_token st) {
     const auto period = std::chrono::duration_cast<SteadyClock::duration>(cfg_.period);
     const float encSign = cfg_.encoderInverted ? -1.0f : 1.0f;
     const float rpmToMps = cfg_.motion.metersPerRev / 60.0f;
+    const float fullPowerRpm = cfg_.fullPowerRpm > 0.0f ? cfg_.fullPowerRpm : cfg_.maxRpm;
+    const float accel = cfg_.maxAccelRpmPerS;
+    const float decel = cfg_.maxDecelRpmPerS > 0.0f ? cfg_.maxDecelRpmPerS : accel;
     constexpr float kEaseSeconds = 0.15f;  // bigger = softer start/stop
 
     float ramped = 0.0f;    // linear ramp toward target [RPM]
@@ -152,15 +157,16 @@ void MotorController::run(std::stop_token st) {
         const bool stateTrip = status.health >= DriveHealth::ERROR;
         if (stateTrip) target_.store(0.0f, std::memory_order_relaxed);
 
-        // --- cut: stop immediately ---
+        // --- cut: no more control, power to 0 as fast as the motor driver can take ---
         if (stateTrip || encoderLost || fault() != MotorFault::None) {
-            ramped = eased = integral = duty = 0.0f;
+            ramped = eased = integral = 0.0f;
+            duty = cfg_.faultDutySlewPerS > 0.0f ? approach(duty, 0.0f, cfg_.faultDutySlewPerS * dt) : 0.0f;
             primed = false;
             stallSince.reset();
             wrongDirSince.reset();
             motion_.reset();
-            driver_.setSpeed(0.0f);
-            duty_.store(0.0f, std::memory_order_relaxed);
+            driver_.setSpeed(duty);
+            duty_.store(duty, std::memory_order_relaxed);
             if (SteadyClock::now() > next + period) next = SteadyClock::now();
             std::this_thread::sleep_until(next);
             continue;
@@ -171,20 +177,29 @@ void MotorController::run(std::stop_token st) {
         const bool commandStale = cfg_.commandTimeout.count() > 0 &&
             msSince(lastCommandMs_.load(std::memory_order_relaxed), now) > cfg_.commandTimeout.count();
         const float target = commandStale ? 0.0f : target_.load(std::memory_order_relaxed) * limit;
-        ramped = approach(ramped, target, cfg_.maxAccelRpmPerS * dt);
+        // Reversing: first slow down to 0, then speed up the other way
+        const bool reversing = ramped * target < 0.0f;
+        const bool slowing = reversing || std::fabs(target) < std::fabs(ramped);
+        ramped = approach(ramped, reversing ? 0.0f : target, (slowing ? decel : accel) * dt);
         eased += (ramped - eased) * (dt / (kEaseSeconds + dt));
         if (ramped == 0.0f && std::fabs(eased) < cfg_.standstillRpm) eased = 0.0f;
 
         // --- feedforward + PI ---
-        const float error = eased - filtered;
-        if (eased == 0.0f && std::fabs(filtered) < cfg_.standstillRpm) {
+        float out = 0.0f; // 0 = brake
+        if (target == 0.0f && eased == 0.0f) {
+            // Stopped means no power at all, whatever the encoder or the integrator say
             integral = 0.0f;
         } else {
-            integral = clampf(integral + cfg_.ki * error * dt,
-                              -cfg_.integralLimit, cfg_.integralLimit);
+            const float error = eased - filtered;
+            const float base = eased / fullPowerRpm + cfg_.kp * error;
+            const float next_i = clampf(integral + cfg_.ki * error * dt,
+                                        -cfg_.integralLimit, cfg_.integralLimit);
+            // Don't let it build up while the motor is already at full power: it would still be
+            // pushing after the stick is released
+            if (std::fabs(base + next_i) <= cfg_.maxDuty || std::fabs(next_i) < std::fabs(integral)) integral = next_i;
+            if (target == 0.0f) integral -= integral * (dt / (kEaseSeconds + dt)); // easing to a stop
+            out = clampf(base + integral, -cfg_.maxDuty, cfg_.maxDuty);
         }
-        const float out = clampf(eased / cfg_.maxRpm + cfg_.kp * error + integral,
-                                 -1.0f, 1.0f);
 
         // --- update the MD20A ---
         duty = approach(duty, out, cfg_.maxDutySlewPerS * dt);

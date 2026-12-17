@@ -157,6 +157,7 @@ Poll IRAM_ATTR Sensor::service() {
 
   const uint32_t pin = static_cast<uint32_t>(pin_);
   const uint32_t cps = cyclesPerSec_;
+  const uint32_t replyDelay = replyDelayUs_.load(std::memory_order_relaxed);
 
   // Wait for the line to be idle (low), then for the start bit of the 0x7E marker (a rising edge).
   const uint32_t tWait = cycles();
@@ -194,7 +195,7 @@ Poll IRAM_ATTR Sensor::service() {
         if (id == pollId_) {
           ours = true;
           const uint32_t pollEnd = tId + halfBitsToCc(2 * 10, cps);  // end of the ID byte's stop bit
-          const uint32_t start = pollEnd + usToCc(replyDelayUs_, cps);
+          const uint32_t start = pollEnd + usToCc(replyDelay, cps);
           // switch the pin to "drive": plain GPIO output, idle low (the line is low already: no glitch)
           gpio_set_level(pin_, 0);
           esp_rom_gpio_connect_out_signal(pin, SIG_GPIO_OUT_IDX, false, false);

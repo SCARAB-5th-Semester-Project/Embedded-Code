@@ -29,14 +29,22 @@ enum class MotorFault : std::uint8_t {
 };
 
 struct MotorControllerConfig {
-    float maxRpm = config::motor::MAX_RPM;
+    float maxRpm = config::motor::MAX_RPM; // speed at full stick
+
+    // Speed the motor would reach at full power without load, for the feedforward. 0 = same as maxRpm.
+    float fullPowerRpm = 0.0f;
+    float maxDuty = 1.0f; // never more power than this, 0..1
 
     float kp = config::motor::KP;
     float ki = config::motor::KI;
     float integralLimit = config::motor::INTEGRAL_LIMIT;
 
     float maxAccelRpmPerS = config::motor::MAX_ACCEL_RPM_PER_S;
+    float maxDecelRpmPerS = 0.0f; // slowing down. 0 = same as maxAccelRpmPerS
     float maxDutySlewPerS = config::motor::MAX_DUTY_SLEW_PER_S;
+    // Faults and emergency stop: how fast the power goes to 0. An instant 0 shorts the spinning motor,
+    // which gives a big current spike. 0 = instant.
+    float faultDutySlewPerS = 0.0f;
     float rpmFilterAlpha = config::motor::RPM_FILTER_ALPHA;
 
     bool encoderInverted = false; // encoder counts opposite to motor "forward"
@@ -117,7 +125,7 @@ public:
     // Hand the newest IMU sample to the controller. Thread-safe, call from the sensor task.
     void publishImu(const ImuMotion& m) { motion_.publishImu(m); }
 
-    // Immediate brake + latched fault.
+    // Fast brake (see faultDutySlewPerS) + latched fault.
     void emergencyStop() noexcept { latchFault(MotorFault::EmergencyStop); }
     // For the sensor task: call when the encoder keeps failing to update.
     void reportEncoderFailure() noexcept { latchFault(MotorFault::EncoderFailure); }

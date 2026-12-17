@@ -58,6 +58,10 @@ class Sensor {
   // replyDelayUs: gap between the end of the poll and our start bit. 40 works on an RX8R-Pro.
   esp_err_t begin(gpio_num_t pin, int physicalId, uint16_t replyDelayUs = 40);
 
+  // Change the gap later, for a receiver that asks for us but doesn't accept the answers
+  void setReplyDelay(uint16_t us) { replyDelayUs_.store(us); }
+  uint16_t replyDelay() const { return replyDelayUs_.load(); }
+
   // Register a value to send. Call before service() starts. Returns the slot, or -1 if full.
   int addSlot(uint16_t appId);
 
@@ -92,7 +96,7 @@ class Sensor {
 
   gpio_num_t pin_ = GPIO_NUM_NC;
   uint8_t pollId_ = 0;
-  uint16_t replyDelayUs_ = 40;
+  std::atomic<uint16_t> replyDelayUs_{40};
   uint32_t cyclesPerSec_ = 240000000UL;
   portMUX_TYPE mux_ = portMUX_INITIALIZER_UNLOCKED;
 

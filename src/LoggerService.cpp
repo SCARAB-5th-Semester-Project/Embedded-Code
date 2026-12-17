@@ -1,4 +1,5 @@
 #include "LoggerService.h"
+#include "Monitor.h"
 
 #include <cstdio>
 
@@ -19,12 +20,12 @@ bool LoggerService::begin() {
 
     queue = xQueueCreate(10, sizeof(LogMessage));
     if (queue == nullptr) {
-        Serial.println("Failed to create log queue");
+        Monitor.println("Failed to create log queue");
         return false;
     }
 
     if (xTaskCreate(taskEntry, "Logger", 4096, this, 1, &taskHandle) != pdPASS) {
-        Serial.println("Failed to create logger task");
+        Monitor.println("Failed to create logger task");
         vQueueDelete(queue);
         queue = nullptr;
         return false;
@@ -36,7 +37,7 @@ bool LoggerService::begin() {
 bool LoggerService::enqueueLogMessage(
     const char* data, const char* filePath) {
     if (queue == nullptr || data == nullptr || filePath == nullptr) {
-        Serial.println("Cannot enqueue log message: logger not started or invalid input");
+        Monitor.println("Cannot enqueue log message: logger not started or invalid input");
         return false;
     }
 
@@ -45,12 +46,12 @@ bool LoggerService::enqueueLogMessage(
     const int pathLength = std::snprintf(message.filePath, sizeof(message.filePath), "%s", filePath);
     if (dataLength < 0 || static_cast<size_t>(dataLength) >= sizeof(message.data) ||
         pathLength < 0 || static_cast<size_t>(pathLength) >= sizeof(message.filePath)) {
-        Serial.println("Log message exceeds queue record capacity");
+        Monitor.println("Log message exceeds queue record capacity");
         return false;
     }
 
     if (xQueueSend(queue, &message, 0) != pdPASS) {
-        Serial.println("Log queue full; message dropped");
+        Monitor.println("Log queue full; message dropped");
         return false;
     }
     return true;
@@ -71,7 +72,7 @@ void LoggerService::taskLoop() {
 
 void LoggerService::logEvent(const LogMessage& message) {
     if (!reader.writeToFile(message.data, message.filePath)) {
-        Serial.println("Failed to write log entry to SD card");
+        Monitor.println("Failed to write log entry to SD card");
     }
 }
 

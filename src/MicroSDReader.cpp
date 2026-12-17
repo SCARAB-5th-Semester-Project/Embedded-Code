@@ -1,7 +1,9 @@
 #include "MicroSDReader.h"
+#include "Monitor.h"
 
 #include <SPI.h>
 #include <SD.h>
+#include <cstdio>
 #include <cstring>
 
 #define SCK_PIN 12
@@ -14,16 +16,26 @@ bool MicroSDReader::initialise() {
     SPI.begin(SCK_PIN, MISO_PIN, MOSI_PIN, SD_CS_PIN);
 
     if (!SD.begin(SD_CS_PIN)) {
-        Serial.println("Card Mount Failed");
+        Monitor.println("Card Mount Failed");
         return false;
     }
 
-    if (!rtc.begin()) {
-        Serial.println("DS3231 initialization failed");
-        return false;
+    rtcReady = rtc.begin();
+    if (!rtcReady) {
+        Monitor.println("DS3231 not found: SD logs use the time since boot instead");
     }
 
     return true;
+}
+
+void MicroSDReader::makeTimestamp(char* buffer, size_t bufferSize) {
+    if (rtcReady && rtc.getTimestamp(buffer, bufferSize)) {
+        return;
+    }
+    const uint32_t now = millis();
+    std::snprintf(buffer, bufferSize, "+%lu.%03lus",
+                  static_cast<unsigned long>(now / 1000),
+                  static_cast<unsigned long>(now % 1000));
 }
 
 bool MicroSDReader::createDirectory(const char* filePath) {
@@ -36,7 +48,7 @@ bool MicroSDReader::createDirectory(const char* filePath) {
     }
 
     if (!SD.mkdir(filePath)) {
-        Serial.println(String("Failed to create directory: ") + filePath);
+        Monitor.println(String("Failed to create directory: ") + filePath);
         return false;
     }
     return true;
@@ -54,7 +66,7 @@ bool MicroSDReader::createFile(const char* filePath) {
 
     File file = SD.open(filePath, FILE_WRITE);
     if (!file) {
-        Serial.println(String("Failed to create file: ") + filePath);
+        Monitor.println(String("Failed to create file: ") + filePath);
         return false;
     }
     file.close();
@@ -64,7 +76,7 @@ bool MicroSDReader::createFile(const char* filePath) {
 void MicroSDReader::deleteFile(const char* filePath) {
 
     if(!SD.exists(filePath)) {
-        Serial.println(String(filePath) + "Does not exist");
+        Monitor.println(String(filePath) + "Does not exist");
         return;
     }
 
@@ -75,14 +87,14 @@ void MicroSDReader::deleteFile(const char* filePath) {
 void MicroSDReader::readFromFile(const char* filePath) {
     
     if(!SD.exists(filePath)) {
-        Serial.println("File does not exist");
+        Monitor.println("File does not exist");
         return;
     }
 
     File file = SD.open(filePath);
     if(file) {
         while(file.available()) {
-            Serial.write(file.read());
+            Monitor.live.write(static_cast<uint8_t>(file.read()));
         }
         file.close();
     }
@@ -91,19 +103,16 @@ void MicroSDReader::readFromFile(const char* filePath) {
 
 bool MicroSDReader::writeToFile(const char* data, const char* filePath) {
     if (data == nullptr || filePath == nullptr || !SD.exists(filePath)) {
-        Serial.println("Invalid data or log file does not exist");
+        Monitor.println("Invalid data or log file does not exist");
         return false;
     }
 
     char timestamp[20];
-    if (!rtc.getTimestamp(timestamp, sizeof(timestamp))) {
-        Serial.println("Failed to read DS3231 time");
-        return false;
-    }
+    makeTimestamp(timestamp, sizeof(timestamp));
 
     File file = SD.open(filePath, FILE_APPEND);
     if (!file) {
-        Serial.println("Failed to open log file");
+        Monitor.println("Failed to open log file");
         return false;
     }
 

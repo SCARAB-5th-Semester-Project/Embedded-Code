@@ -1,4 +1,5 @@
 #include "PCF8574.h"
+#include "Monitor.h"
 
 #include <Arduino.h>
 #include <Wire.h>
@@ -43,7 +44,7 @@ bool PCF8574::readPort(std::uint8_t& value) {
         }
 
         if (millis() - lastReadFailureLogMs_ >= 1000) {
-            Serial.println("PCF8574 read failed");
+            Monitor.println("PCF8574 read failed");
             lastReadFailureLogMs_ = millis();
         }
         return false;
@@ -62,7 +63,7 @@ bool PCF8574::writePort(std::uint8_t value) {
     }
 
     if (millis() - lastWriteFailureLogMs_ >= 1000) {
-        Serial.println("PCF8574 write failed");
+        Monitor.println("PCF8574 write failed");
         lastWriteFailureLogMs_ = millis();
     }
     return false;

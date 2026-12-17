@@ -1,6 +1,8 @@
 #include "Telemetry.h"
+#include "Monitor.h"
 
 #include <cmath>
+#include <iterator>
 
 namespace {
 
@@ -39,7 +41,7 @@ bool Telemetry::begin(int pin, bool withGps) {
 
     const esp_err_t err = sensor_.begin(static_cast<gpio_num_t>(pin), PHYSICAL_ID);
     if (err != ESP_OK) {
-        Serial.printf("Smart Port failed on GPIO%d: %s\n", pin, esp_err_to_name(err));
+        Monitor.printf("Smart Port failed on GPIO%d: %s\n", pin, esp_err_to_name(err));
         return false;
     }
 
@@ -61,7 +63,7 @@ bool Telemetry::begin(int pin, bool withGps) {
     started_ = xTaskCreatePinnedToCore(taskEntry, "sport", 4096, this, TASK_PRIORITY, nullptr,
                                        TASK_CORE) == pdPASS;
     if (!started_) {
-        Serial.println("Failed to create Smart Port task");
+        Monitor.println("Failed to create Smart Port task");
     }
     return started_;
 }
@@ -112,5 +114,44 @@ void Telemetry::updateGps(const brain::devices::GpsFix& fix) {
 void Telemetry::clearGps() {
     for (const int slot : {gpsLat_, gpsLon_, gpsAlt_, gpsSpeed_, gpsCourse_}) {
         sensor_.clear(slot);
+    }
+}
+
+void Telemetry::report(Print& out, uint32_t highPercent) {
+    const sport::Stats now = sensor_.stats();
+    const uint32_t polls = now.polls - last_.polls;
+    const uint32_t answered = now.answered - last_.answered;
+    const uint32_t noise = now.undecodable - last_.undecodable;
+    const uint32_t badBits = now.badWireBits - last_.badWireBits;
+    last_ = now;
+
+    const char* meaning = "";
+    if (linked()) {
+        meaning = "LINKED, the radio gets our data";
+        ignoredSeconds_ = 0;
+    } else if (badBits > 0) {
+        meaning = "not linked: something else holds the wire while we answer (one-way level shifter?)";
+    } else if (answered > 0) {
+        meaning = "not linked: the receiver asks for us but ignores the answer (one-way level shifter, or timing)";
+    } else if (polls > 0) {
+        meaning = "not linked: the receiver asks, but not for our ID yet";
+    } else if (noise > 0) {
+        meaning = "not linked: signals arrive, but they are not S.Port (SBUS wire, or noise)";
+    } else if (highPercent > 90) {
+        meaning = "not linked: wire always high, it should rest low (wrong pin on the receiver, or 5V/3V3)";
+    } else {
+        meaning = "not linked: wire is silent (not connected, wrong port, or telemetry is off in the receiver)";
+    }
+    out.printf("SPORT %s | per second: polls %lu answered %lu garbage %lu badbits %lu, reply delay %u us\n", meaning,
+               static_cast<unsigned long>(polls), static_cast<unsigned long>(answered),
+               static_cast<unsigned long>(noise), static_cast<unsigned long>(badBits),
+               static_cast<unsigned int>(sensor_.replyDelay()));
+
+    if (!linked() && answered > 0 && ++ignoredSeconds_ >= 5) {
+        ignoredSeconds_ = 0;
+        static constexpr uint16_t DELAYS[] = {40, 100, 160, 250, 400, 650};
+        size_t next = 0;
+        while (next < std::size(DELAYS) && DELAYS[next] <= sensor_.replyDelay()) ++next;
+        sensor_.setReplyDelay(DELAYS[next % std::size(DELAYS)]);
     }
 }
