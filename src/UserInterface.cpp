@@ -361,7 +361,15 @@ void UserInterface::restorePreviousScreen() {
     oledDisplay_.drawScreen3();
   }
 }
+bool UserInterface::setupConfirmed() const { return !setupActive; }
+bool UserInterface::isMasterUnit() const { return isMaster; }
+bool UserInterface::isLeftUnit() const { return isLeft; }
+bool UserInterface::inCalibrationMode() const { return calibrationMode; }
+
 void UserInterface::espNowSetup() {
+  if (tempConfig::UNIT_LINK_ENABLED) {
+    return; // UnitComms starts ESP-NOW, the mock below is not needed
+  }
   espNowConnecting = true;
   espNowStartedMs = millis();
   Monitor.println("ESP-NOW connecting (simulated)");

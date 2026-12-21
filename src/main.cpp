@@ -12,6 +12,7 @@
 #include "SbusInput.h"
 #include "SharedI2C.h"
 #include "Telemetry.h"
+#include "UnitComms.h"
 #include "UserInterface.h"
 
 #include "DriveSetup.hpp"
@@ -303,6 +304,36 @@ void printStatus() {
                       drive::driveStatusText());
 }
 
+// Several units: the master sends what the radio says, every unit (master too) drives its own
+// track from that. The same safety gate as for the stick: after a lost link or at start, the
+// command has to rest at zero before the motor follows again.
+void driveAsUnit() {
+  if (!unitcomms::started()) {
+    if (uiReady && ui.setupConfirmed()) {
+      static bool tried = false;
+      if (!tried) { // a failed start is not repeated, reboot to try again
+        tried = true;
+        unitcomms::begin(ui.isMasterUnit(), ui.isLeftUnit());
+      }
+    }
+  }
+
+  const bool radioOk = sbusReady && sbusInput.connected() && !ui.inCalibrationMode();
+  const float forward = radioOk ? sbusInput.axis(tempConfig::MOTOR_THROTTLE_CHANNEL) : 0.0f;
+  const float turn = radioOk ? tempConfig::TURN_SIGN * sbusInput.axis(tempConfig::MOTOR_TURN_CHANNEL) : 0.0f;
+  unitcomms::update(radioOk, forward, turn, static_cast<uint8_t>(drive::driveState()));
+
+  float speed = 0.0f;
+  const bool active = unitcomms::trackCommand(speed) && !ui.inCalibrationMode();
+  if (drive::driveReady()) {
+    if (active) {
+      drive::driveFromStick(speed);
+    } else {
+      drive::disarm();
+    }
+  }
+}
+
 void loop() {
   if (tempConfig::WIFI_ENABLED && !otaReady && WiFi.status() == WL_CONNECTED) {
     startOta();
@@ -340,7 +371,9 @@ void loop() {
     lastRadioButton = radioButton;
     Monitor.live.println(radioButton ? "RADIO button pressed" : "RADIO button released");
   }
-  if (drive::driveReady()) {
+  if (tempConfig::UNIT_LINK_ENABLED) {
+    driveAsUnit();
+  } else if (drive::driveReady()) {
     if (sbusReady && sbusInput.connected()) {
       drive::driveFromStick(sbusInput.axis(tempConfig::MOTOR_THROTTLE_CHANNEL));
     } else {
@@ -482,6 +515,7 @@ void loop() {
       telemetry.report(Monitor.live, sportHighPercent);
     }
     ui.report(Monitor.live);
+    unitcomms::report(Monitor.live);
     Monitor.live.printf("ANALOG ISense %lu mV, VSense %lu mV, NTC %lu mV (at the pin, not scaled)\n",
                         static_cast<unsigned long>(analogReadMilliVolts(tempConfig::ISENSE_PIN)),
                         static_cast<unsigned long>(analogReadMilliVolts(tempConfig::VSENSE_PIN)),

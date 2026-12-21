@@ -18,6 +18,10 @@ public:
   void setRgbLed(bool red, bool green, bool blue);
   void moduleReboot();
   void restorePreviousScreen();  
+  bool setupConfirmed() const;
+  bool isMasterUnit() const;
+  bool isLeftUnit() const;
+  bool inCalibrationMode() const;
 
 private:
   OLEDDisplay oledDisplay_;

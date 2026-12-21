@@ -83,6 +83,14 @@ namespace tempConfig {
 
     constexpr uint8_t MOTOR_THROTTLE_CHANNEL = 2;
 
+    // Several units (master/slave over ESP-NOW). NOT TESTED with a second unit, so off by default:
+    // false keeps the single unit behaviour.
+    constexpr bool UNIT_LINK_ENABLED = false;
+    constexpr uint8_t MOTOR_TURN_CHANNEL = 1;
+    constexpr float TURN_SIGN = -1.0f;      // stick right = turn right. Check on the robot
+    constexpr uint8_t UNIT_GROUP = 1;       // same on all units of one assembly
+    constexpr uint8_t UNIT_WIFI_CHANNEL = 1; // used when not joined to a WiFi network
+
     // Smart Port signal wire of the RX8R-Pro (telemetry to the radio). -1 turns telemetry off.
     constexpr int SPORT_GPIO = -1;        // telemetry off for the bus C test. Normally 18 (leg 11)
 
