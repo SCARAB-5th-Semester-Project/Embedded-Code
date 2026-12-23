@@ -90,6 +90,10 @@ namespace tempConfig {
     constexpr float TURN_SIGN = -1.0f;      // stick right = turn right. Check on the robot
     constexpr uint8_t UNIT_GROUP = 1;       // same on all units of one assembly
     constexpr uint8_t UNIT_WIFI_CHANNEL = 1; // used when not joined to a WiFi network
+    // Key for the messages between units, same on all units of one assembly. Placeholder:
+    // change it before real use, anyone who can read this file can read and forge the messages.
+    constexpr uint8_t UNIT_KEY[16] = {0x53, 0x43, 0x41, 0x52, 0x41, 0x42, 0x2D, 0x75,
+                                      0x6E, 0x69, 0x74, 0x2D, 0x6B, 0x65, 0x79, 0x31};
 
     // Smart Port signal wire of the RX8R-Pro (telemetry to the radio). -1 turns telemetry off.
     constexpr int SPORT_GPIO = -1;        // telemetry off for the bus C test. Normally 18 (leg 11)

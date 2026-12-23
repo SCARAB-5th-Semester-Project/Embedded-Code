@@ -1,10 +1,12 @@
 #include "UnitComms.h"
 
 #include "Monitor.h"
+#include "UnitCrypto.hpp"
 #include "UnitLink.hpp"
 #include "tempConfig.hpp"
 
 #include <WiFi.h>
+#include <esp_random.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
 #include <freertos/FreeRTOS.h>
@@ -19,7 +21,7 @@ constexpr size_t MAX_PEERS = 8;
 struct Received {
     uint8_t mac[6];
     uint8_t length;
-    uint8_t data[32];
+    uint8_t data[64]; // message plus nonce and tag
     uint32_t atMs;
 };
 struct Peer {
@@ -40,6 +42,8 @@ float track = 0.0f;
 uint16_t sequence = 0;
 uint32_t lastSendMs = 0;
 uint32_t sendFailures = 0;
+uint32_t rejected = 0; // wrong key, changed on the way, or not encrypted
+unitlink::Crypto crypto;
 
 // Runs in the WiFi task: only copy, the rest happens in update()
 void onReceive(const esp_now_recv_info_t* info, const uint8_t* data, int length) {
@@ -53,7 +57,11 @@ void onReceive(const esp_now_recv_info_t* info, const uint8_t* data, int length)
 }
 
 void send(const void* data, size_t length) {
-    if (esp_now_send(BROADCAST, static_cast<const uint8_t*>(data), length) != ESP_OK) ++sendFailures;
+    uint8_t nonce[unitlink::NONCE_SIZE];
+    esp_fill_random(nonce, sizeof(nonce)); // true random while the radio is on
+    uint8_t sealed[sizeof(Received::data)];
+    const size_t size = crypto.seal(nonce, static_cast<const uint8_t*>(data), length, sealed);
+    if (size == 0 || esp_now_send(BROADCAST, sealed, size) != ESP_OK) ++sendFailures;
 }
 
 void remember(const uint8_t* mac, const unitlink::Status& status, uint32_t atMs) {
@@ -79,6 +87,10 @@ bool begin(bool isMaster, bool isLeft) {
     }
     master = isMaster;
     left = isLeft;
+    if (!crypto.begin(tempConfig::UNIT_KEY)) {
+        Monitor.println("LINK: off, encryption key not accepted");
+        return false;
+    }
 
     // All units must be on one channel. Joined to a network, its channel is used (OTA keeps
     // working, but every unit must then be on that network). Otherwise a fixed one.
@@ -117,10 +129,16 @@ void update(bool radioOk, float forward, float turn, uint8_t driveState) {
     while (xQueueReceive(inbox, &message, 0) == pdTRUE) {
         unitlink::Command command;
         unitlink::Status status;
-        if (!master && unitlink::decode(message.data, message.length, unitlink::Type::Command,
+        uint8_t plain[sizeof(message.data)];
+        const size_t length = crypto.open(message.data, message.length, plain, sizeof(plain));
+        if (length == 0) {
+            ++rejected;
+            continue;
+        }
+        if (!master && unitlink::decode(plain, length, unitlink::Type::Command,
                                         tempConfig::UNIT_GROUP, command)) {
             follower.accept(command, message.atMs, false);
-        } else if (master && unitlink::decode(message.data, message.length, unitlink::Type::Status,
+        } else if (master && unitlink::decode(plain, length, unitlink::Type::Status,
                                               tempConfig::UNIT_GROUP, status)) {
             remember(message.mac, status, message.atMs);
         }
@@ -164,6 +182,7 @@ bool trackCommand(float& speed) {
 void report(Print& out) {
     if (!running) return;
     const uint32_t now = millis();
+    if (rejected > 0) out.printf("LINK: %lu messages rejected\n", static_cast<unsigned long>(rejected));
     if (!master) {
         out.printf("LINK slave: %s, seq %u, lost %u, track %+.2f\n",
                    follower.linked(now) ? "linked" : "no master",
